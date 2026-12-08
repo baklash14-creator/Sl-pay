@@ -71,6 +71,71 @@ async function sendCode(uid: string, to: string, purpose: string) {
   return null;
 }
 
+// ---------- mobile money deposits (Monime) ----------
+// Only test tokens are accepted: SL Pay is a practice app and holds no real money.
+const MONIME_OFF = "Mobile money is not set up yet.";
+const monimeReady = () =>
+  (Deno.env.get("MONIME_TOKEN") ?? "").startsWith("mon_test_") && !!Deno.env.get("MONIME_SPACE_ID");
+async function monime(path: string, body?: unknown, key?: string) {
+  const r = await fetch("https://api.monime.io/v1" + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Authorization: "Bearer " + Deno.env.get("MONIME_TOKEN"),
+      "Monime-Space-Id": Deno.env.get("MONIME_SPACE_ID")!,
+      "Monime-Version": "caph.2025-08-23",
+      "Content-Type": "application/json",
+      ...(key ? { "Idempotency-Key": key } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.result) throw new Error("monime " + r.status + " " + JSON.stringify(d.error ?? d));
+  return d.result;
+}
+
+async function depositStart(uid: string, phone: string, amount: number) {
+  if (!monimeReady()) return { error: MONIME_OFF };
+  const made = await rpc("slp_deposit_new", { uid, p_phone: phone, p_amount: amount });
+  if (made.error) return made;
+  try {
+    const code = await monime("/payment-codes", {
+      name: "SL Pay deposit",
+      mode: "one_time",
+      amount: { currency: "SLE", value: amount },
+      duration: "15m",
+      authorizedPhoneNumber: "+232" + phone.slice(1),
+      reference: made.id,
+    }, made.id);
+    await admin.from("deposits").update({ monime_id: code.id, ussd: code.ussdCode }).eq("id", made.id);
+    return { id: made.id, ussd: code.ussdCode };
+  } catch (e) {
+    console.error(e);
+    await rpc("slp_deposit_settle", { p_id: made.id, p_paid: false });
+    return { error: "Mobile money did not answer. Try again." };
+  }
+}
+
+// Asks Monime about each waiting deposit. The phone is never trusted to say "paid".
+async function depositCheck(uid: string) {
+  const { data } = await admin.from("deposits").select("id,monime_id,amount").eq("user_id", uid)
+    .eq("status", "pending").not("monime_id", "is", null).order("created_at", { ascending: false }).limit(6);
+  const done: Record<string, string> = {};
+  if (!monimeReady()) return { deposits: done };
+  for (const d of data ?? []) {
+    try {
+      const code = await monime("/payment-codes/" + encodeURIComponent(d.monime_id));
+      const paid = code.status === "completed" && code.amount?.currency === "SLE" && Number(code.amount?.value) === Number(d.amount);
+      if (paid || code.status === "expired" || code.status === "cancelled") {
+        await rpc("slp_deposit_settle", { p_id: d.id, p_paid: paid });
+        done[d.id] = paid ? "completed" : "failed";
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  return { deposits: done };
+}
+
 const isPin = (v: string) => /^\d{4}$/.test(v);
 
 Deno.serve(async (req) => {
@@ -162,6 +227,8 @@ Deno.serve(async (req) => {
       if (error) return no("Choose a stronger password.");
       return reply(await signIn(me.phone, next));
     }
+    if (b.action === "deposit_start") return reply(await depositStart(uid, s("phone"), Math.round(Number(b.amount) || 0)));
+    if (b.action === "deposit_check") return reply(await depositCheck(uid));
     return no("Unknown request.");
   } catch (e) {
     console.error(e);

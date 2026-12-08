@@ -314,3 +314,7 @@ input:focus{border-color:var(--green);outline:0}
 form.card{margin:0}
 .btn.wait{opacity:.6;cursor:progress}
 .k-osusu{color:#8a4fe0}
+
+.ussd{align-items:center;text-align:center}.ussd b{font:800 clamp(26px,8vw,34px) var(--display);overflow-wrap:anywhere}
+a.btn{display:block;text-align:center;text-decoration:none}
+.waiting{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--mute)}.waiting .spinner{width:26px;height:26px;border-width:3px;margin:0;flex:none}

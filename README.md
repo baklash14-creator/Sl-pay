@@ -18,6 +18,14 @@ After a few minutes the site is at https://baklash14-creator.github.io/Sl-pay/
 5. In Supabase, project "SL Pay" → Edge Functions → Secrets: add `BREVO_API_KEY` with the key.
 Never put the key in this repository. Optional secret `MAIL_FROM` picks which sender to use.
 
+## Mobile money deposits (Monime, test mode)
+1. Create an account at https://monime.io and a Space.
+2. Create a **test** access token (it starts with `mon_test_`) and copy the Space ID (starts with `spc-`).
+3. In Supabase, project "SL Pay" → Edge Functions → Secrets: add `MONIME_TOKEN` and `MONIME_SPACE_ID`.
+
+The server refuses live tokens. Holding real customer money needs permission from the Bank of Sierra Leone, a way to pay it back out,
+and no free practice money, so do those first.
+
 ## Make yourself admin
 Create your account in the app, then run in the Supabase SQL editor:
 

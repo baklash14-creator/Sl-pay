@@ -11,7 +11,7 @@ const T={data:{title:"Buy data",to:"Phone number",ph:"076000000",fee:0,opts:["Or
  air:{title:"Buy airtime",to:"Phone number",ph:"076000000",fee:0,opts:["Orange","Africell","Qcell"]},
  bill:{title:"Pay bill",to:"Meter or account number",ph:"04123456789",fee:0,opts:["EDSA","Water","DSTV","School fees","GovPay","Ticket"]},
  shop:{title:"Pay merchant",to:"Merchant code (6 digits)",ph:"654321",fee:0},
- add:{title:"Add money",to:"Agent code (6 digits)",ph:"123456",fee:0}};
+ add:{title:"Add practice money",to:"Agent code (6 digits)",ph:"123456",fee:0}};
 
 /* ---------- this phone only: last number, theme, profile photos ---------- */
 let db={last:"",photos:{}};
@@ -232,6 +232,7 @@ function enter(m){
  $("#auth").classList.add("gone");$("#auth").inert=true;
  back();render();countTo(0);
  const n=me.notes.find(n=>!n.read);if(n)setTimeout(()=>toast(n.msg),700);
+ checkDeposits();
 }
 function logout(){const t=session?.access_token;if(t)post("/auth/v1/logout?scope=local",{},t);setSession(null);me=null;closeSheet();back();login()}
 const forms={
@@ -445,7 +446,7 @@ function forgotPin(){
   const r=await server({action:"pin_reset",code,pin},true);
   if(r.error)return fail(r.error);back();await act("state");if(me)render(false);toast("Your PIN is changed")})};
 }
-const HELP=[["How do I send money?","Tap Send, enter the phone number and amount, then approve with your PIN."],["I forgot my password","On the sign-in screen enter your number, then tap Forgot password. We email you a code."],["I forgot my PIN","Open Settings, then Forgot PIN. We email you a code."],["What is Osusu?","A group saves together. Everyone pays the same amount each round and one member takes the pot, in turn."],["Is this real money?","No. SL Pay is a practice app and every balance is pretend."]];
+const HELP=[["How do I add money?","Tap Add money, enter your mobile money number and amount, then dial the code shown. This is test mode, so no real money is taken."],["How do I send money?","Tap Send, enter the phone number and amount, then approve with your PIN."],["I forgot my password","On the sign-in screen enter your number, then tap Forgot password. We email you a code."],["I forgot my PIN","Open Settings, then Forgot PIN. We email you a code."],["What is Osusu?","A group saves together. Everyone pays the same amount each round and one member takes the pot, in turn."],["Is this real money?","No. SL Pay is a practice app and every balance is pretend."]];
 function helpPage(){
  const p=page("Help assistant",`<div class="chat" id="chat"><p class="them">Hello. I am an automated helper. Pick a question.</p></div><div class="pills">${HELP.map((h,i)=>`<button type="button" class="pill" data-q="${i}">${h[0]}</button>`).join("")}</div>`);
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;if("back"in b.dataset)return back();const h=HELP[b.dataset.q];if(!h)return;const c=$("#chat");
@@ -453,7 +454,7 @@ function helpPage(){
   setTimeout(()=>{dots.classList.remove("typing");dots.textContent=h[1];p.scrollTop=p.scrollHeight},700)};
 }
 const LEGAL={terms:["Terms and conditions",["SL Pay is a student project for practice, not a bank or licensed money service.","All money shown is pretend and has no value.","Company names and logos belong to their owners. SL Pay is not affiliated with or endorsed by them.","Receipts are not proof of payment.","Use a password you do not use anywhere else, and never enter bank or card numbers."]],
- privacy:["Privacy policy",["Your name, phone number, email and activity are stored in an online database run on Supabase.","Passwords and PINs are stored scrambled.","Your email is used only to send codes you ask for, through the Brevo email service.","Other users see your name when they send money, request money or share an Osusu group with you. Administrators can see accounts and balances.","Your profile photo and dark mode choice stay on this phone.","Delete your account in Settings to remove your data."]]};
+ privacy:["Privacy policy",["Your name, phone number, email and activity are stored in an online database run on Supabase.","Passwords and PINs are stored scrambled.","Your email is used only to send codes you ask for, through the Brevo email service.","When you deposit, the mobile money number and amount are sent to Monime, a payment service.","Other users see your name when they send money, request money or share an Osusu group with you. Administrators can see accounts and balances.","Your profile photo and dark mode choice stay on this phone.","Delete your account in Settings to remove your data."]]};
 const legalPage=k=>page(LEGAL[k][0],`<div class="card">${LEGAL[k][1].map(x=>`<p style="margin:0">${x}</p>`).join("")}</div>`);
 const deleteAccount=()=>askPin("Delete account","Enter your PIN to erase this account for good",async pin=>{
  const r=await rpc("delete_account",{pin});
@@ -580,6 +581,52 @@ function qrPage(){
  };
 }
 
+/* ---------- deposit from a mobile money number (Monime) ---------- */
+function depositPage(){
+ const p=page("Add money",`<form class="col" novalidate>
+  ${field("dphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}
+  ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
+  <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
+  ${ERR}<button class="btn">Get payment code</button></form>
+  <small>Powered by Monime test mode. No real money is taken.</small>
+  <button type="button" class="link" data-practice>Add practice money instead</button>`);
+ p.dataset.name="deposit";
+ p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if("back"in d)back();if("practice"in d)pay("add");if(d.v)$("#amt").value=d.v};
+ p.onsubmit=e=>{e.preventDefault();working(e.target,async()=>{
+  const phone=$("#dphone").value.trim(),amount=cents($("#amt").value);
+  if(!isPhone(phone))return fail("Enter a 9-digit number starting with 0.");
+  if(amount<100)return fail("Enter at least NLe 1.");
+  const r=await server({action:"deposit_start",phone,amount},true);
+  if(r.signout)return expire();if(r.error)return fail(r.error);
+  if(me&&p.dataset.name==="deposit")depositWait(r,phone,amount)})};
+ checkDeposits();
+}
+function depositWait({id,ussd},phone,amount){
+ const p=page("Dial to pay",`<div class="card ussd"><small>On ${esc(phone)}, dial</small><b>${esc(ussd)}</b><small>to pay ${le(amount)}. The code works for 15 minutes.</small></div>
+  <a class="btn" href="tel:${esc(encodeURIComponent(ussd))}">Open dialer</a><button type="button" class="btn alt" data-copyussd>Copy code</button>
+  <div class="waiting" role="status"><div class="spinner"></div><span id="dstate">Waiting for your payment…</span></div>`);
+ const mine=p.dataset.name="wait-"+id;
+ p.onclick=e=>{if(e.target.closest("[data-back]")){p.dataset.name="";back()}
+  if(e.target.closest("[data-copyussd]"))navigator.clipboard?.writeText(ussd).then(()=>toast("Code copied"),()=>toast("The code is "+ussd))};
+ const open=()=>me&&p.dataset.name===mine&&!p.classList.contains("off");
+ const poll=async()=>{
+  if(!open())return;
+  const old=me.bal,state=(await checkDeposits())[id];
+  if(!open())return;
+  if(state==="completed"){p.dataset.name="";return complete("Mobile money deposit",amount,old)}
+  if(state==="failed"){$("#dstate").textContent="This code expired or was cancelled. Go back and try again.";p.querySelector(".waiting .spinner").remove();return}
+  setTimeout(poll,5000);
+ };
+ setTimeout(poll,5000);
+}
+/* the server asks Monime, then we refresh the balance if anything changed */
+async function checkDeposits(){
+ const r=await server({action:"deposit_check"},true),done=r.deposits||{};
+ if(me&&Object.keys(done).length){await act("state");if(me)render(false)}
+ return done;
+}
+
 /* ---------- savings ---------- */
 function newGoal(){
  const p=page("New goal",`<form class="col" novalidate>${field("gname","What are you saving for?",`maxlength="30" placeholder="e.g. School fees"`)}${field("gtarget","Target (NLe)",`inputmode="decimal"`)}${ERR}<button class="btn">Create goal</button></form>`);
@@ -620,7 +667,7 @@ const changePin=()=>askPin("Current PIN","Confirm it is you",async old=>{
 $("#app").addEventListener("click",e=>{
  if(!me||!e.target.closest("#home, #nav"))return;
  const b=e.target.closest("button");if(!b)return;const d=b.dataset;
- if(d.go)pay(d.go);
+ if(d.go)d.go==="add"?depositPage():pay(d.go);
  if(d.bill)pay("bill","",d.bill);
  if(d.tab){tab=+d.tab;render();refresh()}
  if("qr"in d)qrPage();
