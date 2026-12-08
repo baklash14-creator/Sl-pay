@@ -7,11 +7,10 @@ const provider=n=>LOGOS[n]?`<img class="plogo" src="${LOGOS[n]}" alt="">`:"";
 const providerOf=t=>["air","data","bill"].includes(t.kind)?Object.keys(LOGOS).find(n=>t.title===n||t.title.startsWith(n+" ")):null;
 const T={data:{title:"Buy data",to:"Phone number",ph:"076000000",fee:0,opts:["Orange","Africell","Qcell"]},
  send:{title:"Send money",to:"Receiver's phone number",ph:"076000000",fee:.01},
- cash:{title:"Cash out",to:"Agent code (6 digits)",ph:"123456",fee:.02},
  air:{title:"Buy airtime",to:"Phone number",ph:"076000000",fee:0,opts:["Orange","Africell","Qcell"]},
  bill:{title:"Pay bill",to:"Meter or account number",ph:"04123456789",fee:0,opts:["EDSA","Water","DSTV","School fees","GovPay","Ticket"]},
  shop:{title:"Pay merchant",to:"Merchant code (6 digits)",ph:"654321",fee:0},
- add:{title:"Add practice money",to:"Agent code (6 digits)",ph:"123456",fee:0}};
+ };
 
 /* ---------- this phone only: last number, theme, profile photos ---------- */
 let db={last:"",photos:{}};
@@ -73,6 +72,7 @@ const cents=raw=>/^\d+(\.\d{1,2})?$/.test(raw.trim())?Math.round(Number(raw)*100
 const isPhone=p=>/^0\d{8}$/.test(p);
 const isMail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
 const isIn=t=>t.kind==="in"||t.kind==="add";
+const WITHDRAW_FEE=.02,NETWORKS=[["Orange","m17"],["Africell","m18"]];
 const kv=(a,b)=>`<div class="kv"><span>${a}</span><span>${esc(b)}</span></div>`;
 const field=(id,label,attr="")=>`<div><label for="${id}">${label}</label><input id="${id}" autocomplete="off" ${attr}></div>`;
 const codeField=field("code","6-digit code from your email",`inputmode="numeric" maxlength="6" class="big" autocomplete="one-time-code"`);
@@ -130,7 +130,7 @@ const stepBar=n=>`<div class="bar" role="img" aria-label="Step ${n} of 3"><i sty
 function welcome(){
  auth(`<div class="hero"><div class="logo float">${EMBLEM}</div><h1>SL Pay</h1><p style="margin:0">Send, save and pay with your phone.</p></div>
  <div class="col stagger"><button class="btn" data-a="signup">Create account</button><button class="btn alt" data-a="login">I already have an account</button>
- <small style="text-align:center">Practice app: no real money moves.</small><button class="link" data-site>Back to website</button></div>`);
+ <button class="link" data-site>Back to website</button></div>`);
 }
 const draft={};
 function signup(){
@@ -163,22 +163,16 @@ const L={en:{h:"Sign in to your account",q:"Don't have an account?",up:"Sign up"
  kri:{h:"Sain in to yu akawnt",q:"Yu nɔ gɛt akawnt?",up:"Opin wan",phone:"Fon Nɔmba",email:"Imel",alias:"Alias",go:"Sain in naw",pw:"Paswɔd",forgot:"Yu fɔgɛt yu paswɔd?"}};
 let lang="en",way="phone",found=false;
 const local=v=>{let d=v.replace(/\D/g,"");if(d.startsWith("232"))d=d.slice(3);return d.length===8?"0"+d:d};
-const cardArt=(cls,name="SL PAY USER",num="0000 •••• •••• 0000")=>`<div class="vcard ${cls}"><div class="top"><b style="flex:1">SL Pay</b><span>DEMO</span></div><i class="chipx"></i><div class="num">${num}</div><small>${name}</small></div>`;
 /* split layout shared by sign in, sign up and password reset */
-const proto=(cls,tag,label)=>`<button type="button" class="pcard ${cls}" tabindex="-1"><span class="top"><b style="flex:1">SL Pay</b><em>${tag}</em></span><i class="chipx"></i><span><small>${label}</small><b>DEMO ONLY</b></span></button>`;
 function shell(back,inner,lg=false){
  const still=!!$("#auth .authx")&&!$("#auth").classList.contains("gone");
  auth(`<div class="authx ${still?"still":""}">
  <div class="side"><div class="top"><button type="button" class="back" data-a="${back}" aria-label="Back">←</button><span style="flex:1"></span>${lg?`<select id="lang" aria-label="Language"><option value="en">en</option><option value="kri" ${lang==="kri"?"selected":""}>kri</option></select>`:""}</div>
-  <div class="mid"><div class="mark">${EMBLEM}</div>${inner}</div><small class="center">Practice app. No real money or live card.</small></div>
- <div class="promo" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><div class="pin"><h2><span>Your money.</span><span>Your card.</span><span>Your control.</span></h2><p>Try a virtual practice card with pretend Leones.</p>
-  <div class="fan3" id="fan">${proto("p1","SLE","PROTOTYPE CARD")}${proto("p2","DEMO","PROTOTYPE ONLY")}${proto("p3","PROTOTYPE","DEMO CARD")}</div></div></div></div>`);
+  <div class="mid"><div class="mark">${EMBLEM}</div>${inner}</div></div>
+ <div class="promo" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><div class="pin"><h2><span>Your money.</span><span>Your wallet.</span><span>Your control.</span></h2><p>Add money, send it to friends and cash out to mobile money, all in Leones.</p>
+  </div></div></div>`);
  $("#app").classList.add("wide");$("#auth .step").className="step bare";
- const fan=$("#fan"),pr=fan.closest(".promo");
- pr.onpointermove=e=>{const r=pr.getBoundingClientRect();fan.style.setProperty("--ty",((e.clientX-r.left)/r.width-.5)*24+"deg");fan.style.setProperty("--tx",(.5-(e.clientY-r.top)/r.height)*14+"deg")};
- pr.onpointerleave=()=>fan.removeAttribute("style");
- fan.onclick=e=>{const c=e.target.closest(".pcard");if(!c)return;const up=c.classList.contains("lift");[...fan.children].forEach(x=>x.classList.remove("lift"));c.classList.toggle("lift",!up)};
-}
+ }
 const identField=()=>{const t=L[lang];return {phone:`<div class="phonebox"><span class="code"><i class="flag3"></i>+232</span><input id="ident" inputmode="tel" maxlength="16" placeholder="076 000 000" aria-label="${t.phone}" autocomplete="off" value="${esc(db.last)}"></div>`,
  email:`<input id="ident" type="email" placeholder="name@example.com" aria-label="${t.email}" autocomplete="off">`,
  alias:`<input id="ident" maxlength="20" placeholder="@yourname" aria-label="${t.alias}" autocomplete="off">`}[way]};
@@ -208,13 +202,6 @@ function welcomeBack(m){
  d.innerHTML=`<svg class="tick" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><path d="M30 52l14 14 27-30"/></svg><h2>Welcome, ${esc(m.name.split(" ")[0])}</h2>`;
  $("#app").append(d);
  setTimeout(()=>{enter(m);d.classList.add("out");setTimeout(()=>{d.remove();busy=false},500)},1100);
-}
-function cardPage(){
- const num="0000 "+me.phone.slice(0,4)+" "+me.phone.slice(4,8)+" "+me.phone.slice(8).padStart(4,"0");
- const draw=()=>{page("My virtual card",`<div class="flip">${cardArt("solo"+(me.cardOff?" off":""),esc(me.name.toUpperCase()),num)}</div>
-  <button type="button" class="btn alt" id="freeze">${me.cardOff?"Unfreeze card":"Freeze card"}</button><small style="text-align:center">${me.cardOff?"Your card is frozen.":"A practice card. It cannot be used to pay anywhere."}</small>`);
-  $("#freeze").onclick=async e=>{e.target.disabled=true;const r=await act("card_toggle");if(r.error)toast(r.error);if(me)draw()}};
- draw();
 }
 function forgot(){
  shell("login",`<h2 class="center">Reset password</h2><form class="col stagger" data-f="forgot" novalidate>
@@ -299,7 +286,7 @@ const rows=list=>list.length?`<div class="list">${list.map(t=>`<button class="ro
 const totals=()=>me.tx.reduce((a,t)=>{if(t.title.startsWith("From savings"))return a;if(isIn(t))a.in+=t.amt;else if(t.kind!=="save")a.out+=t.amt+t.fee;a.fee+=t.fee;return a},{in:0,out:0,fee:0});
 const saved=()=>me.goals.reduce((a,g)=>a+g.saved,0);
 const avatar=()=>me.photo?`<img class="avatar" src="${me.photo}" alt="">`:`<span class="avatar">${esc(me.name.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase())}</span>`;
-const header=()=>{const unread=me.notes.filter(n=>!n.read).length;return `<div class="top"><button data-tab="4" aria-label="Settings">${avatar()}</button><div style="flex:1;min-width:0"><b class="brandline">${EMBLEM}SL Pay</b></div><span class="demo">DEMO</span>
+const header=()=>{const unread=me.notes.filter(n=>!n.read).length;return `<div class="top"><button data-tab="4" aria-label="Settings">${avatar()}</button><div style="flex:1;min-width:0"><b class="brandline">${EMBLEM}SL Pay</b></div>
  <button class="back bell" data-help aria-label="Help">${icon(I.help)}</button><button class="back bell ${unread?"ringing":""}" data-notes aria-label="Notifications, ${unread} new">${icon(I.bell)}${unread?`<b>${unread}</b>`:""}</button></div>`};
 const tile=([k,label,data],cls="svct")=>`<button class="${cls}" ${data}><span class="bub ${LOGOS[label]?"logoic":""}">${LOGOS[label]?`<img src="${LOGOS[label]}" alt="">`:icon(I[k])}</span><span>${label}</span></button>`;
 const QUICK=[["air","Airtime",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["group","Osusu",'data-osusu'],["ticket","Ticketing",'data-bill="Ticket"'],["school","Education",'data-bill="School fees"'],["tv","DSTV",'data-bill="DSTV"'],["grid","See all",'data-tab="1"']];
@@ -308,11 +295,10 @@ function homeView(){
  return `${header()}
  <div class="deck" id="deck">
   <div class="balance slide"><small>Main wallet</small><div class="amt" id="bal">${hide?"NLe ••••••":le(me.bal)}</div><button class="eye" data-hide>${icon(I.eye)}${hide?"Show balance":"Hide balance"}</button>
-   <div class="slidefoot"><button class="chip" data-go="add">+ Add money to wallet</button><button class="chip ghost" data-details>Details</button></div></div>
+   <div class="slidefoot"><button class="chip" data-go="add">+ Add money</button><button class="chip" data-go="cash">Withdraw</button><button class="chip ghost" data-details>Details</button></div></div>
   <div class="balance slide s2"><small>Savings</small><div class="amt">${hide?"NLe ••••••":le(saved())}</div><span>${me.goals.length} goal${me.goals.length===1?"":"s"}</span><div class="slidefoot"><button class="chip" data-savings>Open savings</button></div></div>
-  <div class="balance slide s3"><small>Virtual practice card</small><div class="amt">•••• ${me.phone.slice(-4)}</div><span>${me.cardOff?"Frozen":"Active"}</span><div class="slidefoot"><button class="chip" data-card>View card</button></div></div>
  </div>
- <div class="pager" id="pager" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+ <div class="pager" id="pager" aria-hidden="true"><i class="on"></i><i></i></div>
  <div class="quickrow">${[["send","Send",'data-go="send"'],["in","Request",'data-request'],["qr","Pay",'data-qr'],["more","More",'data-tab="1"']].map(x=>tile(x,"pillbtn")).join("")}</div>
  ${me.frozen?`<div class="err">Your account is frozen. Payments are paused.</div>`:""}
  ${me.requests.map(r=>`<div class="card req"><div><b>${esc(r.name)}</b> asks for <b>${le(r.amt)}</b>${r.note?`<br><small>${esc(r.note)}</small>`:""}</div><div class="pills"><button class="pill on" data-pay-req="${r.id}">Pay</button><button class="pill" data-no-req="${r.id}">Decline</button></div></div>`).join("")}
@@ -327,7 +313,7 @@ function servicesView(){
  return `${header()}<h2>Financial services</h2>
  <div class="two">${big(["wallet","Wallet details",'data-details'])}${big(["save","Savings goals",'data-savings'])}${big(["group","Osusu groups",'data-osusu'])}</div>
  <div class="four">${[["send","Send money",'data-go="send"'],["in","Request money",'data-request'],["qr","My QR code",'data-qr'],["scan","Scan to pay",'data-qr']].map(x=>tile(x)).join("")}</div>
- <div class="two">${big(["send","Pay merchant",'data-go="shop"'])}${big(["cash","Cash out",'data-go="cash"'])}${big(["add","Cash in",'data-go="add"'])}${big(["card","My card",'data-card'])}</div>
+ <div class="two">${big(["send","Pay merchant",'data-go="shop"'])}${big(["cash","Withdraw",'data-go="cash"'])}${big(["add","Add money",'data-go="add"'])}</div>
  <h3>Bill payments</h3>
  <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-bill="School fees"'],["ticket","Tickets",'data-bill="Ticket"']].map(x=>tile(x)).join("")}</div>`;
 }
@@ -381,7 +367,7 @@ function historyPage(){
 }
 function receipt(id){
  const t=me.tx.find(x=>x.id===id);
- sheet(`<div class="top"><h2 style="flex:1">Receipt</h2><span class="demo">DEMO. NOT PROOF OF PAYMENT</span></div>${kv("Details",t.title)}${kv("Amount",le(t.amt))}${kv("Fee",le(t.fee))}${kv("Date",when(t.at))}${kv("Reference",t.id)}<button class="btn" style="margin-top:16px" id="close">Close</button>`);
+ sheet(`<div class="top"><h2 style="flex:1">Receipt</h2></div>${kv("Details",t.title)}${kv("Amount",le(t.amt))}${kv("Fee",le(t.fee))}${kv("Date",when(t.at))}${kv("Reference",t.id)}<button class="btn" style="margin-top:16px" id="close">Close</button>`);
  $("#close").onclick=closeSheet;
 }
 function savingsPage(){
@@ -446,15 +432,15 @@ function forgotPin(){
   const r=await server({action:"pin_reset",code,pin},true);
   if(r.error)return fail(r.error);back();await act("state");if(me)render(false);toast("Your PIN is changed")})};
 }
-const HELP=[["How do I add money?","Tap Add money, enter your mobile money number and amount, then dial the code shown. This is test mode, so no real money is taken."],["How do I send money?","Tap Send, enter the phone number and amount, then approve with your PIN."],["I forgot my password","On the sign-in screen enter your number, then tap Forgot password. We email you a code."],["I forgot my PIN","Open Settings, then Forgot PIN. We email you a code."],["What is Osusu?","A group saves together. Everyone pays the same amount each round and one member takes the pot, in turn."],["Is this real money?","No. SL Pay is a practice app and every balance is pretend."]];
+const HELP=[["How do I add money?","Tap Add money, enter your mobile money number and amount, then dial the code shown on your phone to pay."],["How do I withdraw?","Tap Withdraw, choose your network, enter your mobile money number and amount, then approve with your PIN. A 2% fee applies."],["How do I send money?","Tap Send, enter the phone number and amount, then approve with your PIN."],["I forgot my password","On the sign-in screen enter your number, then tap Forgot password. We email you a code."],["I forgot my PIN","Open Settings, then Forgot PIN. We email you a code."],["What is Osusu?","A group saves together. Everyone pays the same amount each round and one member takes the pot, in turn."],["Something went wrong with a payment","Contact us from the website help page and quote the reference on your receipt."]];
 function helpPage(){
  const p=page("Help assistant",`<div class="chat" id="chat"><p class="them">Hello. I am an automated helper. Pick a question.</p></div><div class="pills">${HELP.map((h,i)=>`<button type="button" class="pill" data-q="${i}">${h[0]}</button>`).join("")}</div>`);
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;if("back"in b.dataset)return back();const h=HELP[b.dataset.q];if(!h)return;const c=$("#chat");
   c.insertAdjacentHTML("beforeend",`<p class="me">${h[0]}</p><p class="them typing"><i></i><i></i><i></i></p>`);const dots=c.lastElementChild;
   setTimeout(()=>{dots.classList.remove("typing");dots.textContent=h[1];p.scrollTop=p.scrollHeight},700)};
 }
-const LEGAL={terms:["Terms and conditions",["SL Pay is a student project for practice, not a bank or licensed money service.","All money shown is pretend and has no value.","Company names and logos belong to their owners. SL Pay is not affiliated with or endorsed by them.","Receipts are not proof of payment.","Use a password you do not use anywhere else, and never enter bank or card numbers."]],
- privacy:["Privacy policy",["Your name, phone number, email and activity are stored in an online database run on Supabase.","Passwords and PINs are stored scrambled.","Your email is used only to send codes you ask for, through the Brevo email service.","When you deposit, the mobile money number and amount are sent to Monime, a payment service.","Other users see your name when they send money, request money or share an Osusu group with you. Administrators can see accounts and balances.","Your profile photo and dark mode choice stay on this phone.","Delete your account in Settings to remove your data."]]};
+const LEGAL={terms:["Terms and conditions",["SL Pay is a mobile money wallet. Deposits and withdrawals are processed by Monime.","Fees are shown before you confirm each payment.","Keep your PIN and password private. SL Pay will never ask for them.","Company names and logos belong to their owners. SL Pay is not affiliated with or endorsed by them.","Use a password you do not use anywhere else, and never enter bank or card numbers."]],
+ privacy:["Privacy policy",["Your name, phone number, email and activity are stored in an online database run on Supabase.","Passwords and PINs are stored scrambled.","Your email is used only to send codes you ask for, through the Brevo email service.","When you deposit or withdraw, the mobile money number and amount are sent to Monime, a payment service.","Other users see your name when they send money, request money or share an Osusu group with you. Administrators can see accounts and balances.","Your profile photo and dark mode choice stay on this phone.","Delete your account in Settings to remove your data."]]};
 const legalPage=k=>page(LEGAL[k][0],`<div class="card">${LEGAL[k][1].map(x=>`<p style="margin:0">${x}</p>`).join("")}</div>`);
 const deleteAccount=()=>askPin("Delete account","Enter your PIN to erase this account for good",async pin=>{
  const r=await rpc("delete_account",{pin});
@@ -498,7 +484,7 @@ function osusuPage(fresh=true){
 
 /* ---------- pushed page and bottom sheet ---------- */
 function page(title,html){
- const p=$("#page");p.dataset.name="";p.innerHTML=`<div class="pad col stagger"><div class="top"><button type="button" class="back" data-back aria-label="Back">←</button><h2 style="flex:1">${title}</h2><span class="demo">DEMO</span></div>${html}</div>`;
+ const p=$("#page");p.dataset.name="";p.innerHTML=`<div class="pad col stagger"><div class="top"><button type="button" class="back" data-back aria-label="Back">←</button><h2 style="flex:1">${title}</h2></div>${html}</div>`;
  p.onclick=e=>{if(e.target.closest("[data-back]"))back()};p.onsubmit=e=>e.preventDefault();p.oninput=null;
  p.scrollTop=0;p.inert=false;p.classList.remove("off");$("#home").classList.add("under");$("#home").inert=$("#nav").inert=true;
  return p;
@@ -528,13 +514,13 @@ function pay(kind,prefill="",choice){
   if(me.frozen)return fail("Your account is frozen.");
   if(["send","air","data"].includes(kind)&&!isPhone(to))return fail("Enter a 9-digit number starting with 0.");
   if(kind==="send"&&to===me.phone)return fail("You cannot send money to yourself.");
-  if(["cash","shop","add"].includes(kind)&&!/^\d{6}$/.test(to))return fail("The code must be 6 digits.");
+  if(kind==="shop"&&!/^\d{6}$/.test(to))return fail("The code must be 6 digits.");
   if(kind==="bill"&&!/^\d{5,13}$/.test(to))return fail("Enter 5 to 13 digits.");
   if(amt<100)return fail("Enter an amount of at least NLe 1.");
   if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Confirm your email in Settings.");
-  if(kind!=="add"&&amt+fee>me.bal)return fail("Not enough balance for this amount and fee.");
+  if(amt+fee>me.bal)return fail("Not enough balance for this amount and fee.");
   const name=kind==="send"&&$("#to").dataset.name;
-  const title={send:"To "+(name||to),cash:"Cash out, agent "+to,air:opt+" airtime",data:opt+" data",bill:opt,shop:"Merchant "+to,add:"Cash in, agent "+to}[kind];
+  const title={send:"To "+(name||to),air:opt+" airtime",data:opt+" data",bill:opt,shop:"Merchant "+to}[kind];
   document.activeElement.blur();
   sheet(`<h2>Confirm</h2>${kv("Details",title)}${kv("Number or code",to)}${kv("Amount",le(amt))}${kv("Fee",le(fee))}${kv("Total",le(amt+fee))}
    <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
@@ -549,7 +535,7 @@ function complete(title,amt,old){
  d.innerHTML=`<div class="spinner"></div><h2>Processing…</h2>`;$("#app").append(d);
  setTimeout(()=>{
   d.innerHTML=`<svg class="tick" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><path d="M30 52l14 14 27-30"/></svg>
-   <div class="col stagger" style="gap:10px;width:100%"><h1>Done</h1><div class="amt">${le(amt)}</div><div>${esc(title)}</div><div><span class="demo">DEMO. NO REAL MONEY MOVED</span></div><button class="btn" id="home-btn">Back to home</button></div>`;
+   <div class="col stagger" style="gap:10px;width:100%"><h1>Done</h1><div class="amt">${le(amt)}</div><div>${esc(title)}</div><button class="btn" id="home-btn">Back to home</button></div>`;
   confetti(d);
   $("#home-btn").onclick=()=>{d.style.transition="opacity .35s,transform .35s";d.style.opacity=0;d.style.transform="scale(.94)";closeSheet();back();tab=0;if(me){render();countTo(old)}setTimeout(()=>d.remove(),360)};
  },900);
@@ -588,11 +574,10 @@ function depositPage(){
   ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
   <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
   ${ERR}<button class="btn">Get payment code</button></form>
-  <small>Powered by Monime test mode. No real money is taken.</small>
-  <button type="button" class="link" data-practice>Add practice money instead</button>`);
+  <small>Payments are processed by Monime.</small>`);
  p.dataset.name="deposit";
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
-  if("back"in d)back();if("practice"in d)pay("add");if(d.v)$("#amt").value=d.v};
+  if("back"in d)back();if(d.v)$("#amt").value=d.v};
  p.onsubmit=e=>{e.preventDefault();working(e.target,async()=>{
   const phone=$("#dphone").value.trim(),amount=cents($("#amt").value);
   if(!isPhone(phone))return fail("Enter a 9-digit number starting with 0.");
@@ -624,6 +609,47 @@ function depositWait({id,ussd},phone,amount){
 async function checkDeposits(){
  const r=await server({action:"deposit_check"},true),done=r.deposits||{};
  if(me&&Object.keys(done).length){await act("state");if(me)render(false)}
+ return done;
+}
+
+/* ---------- withdraw to a mobile money number (Monime payout) ---------- */
+function withdrawPage(){
+ let net=NETWORKS[0][1];
+ const p=page("Withdraw",`<form class="col" novalidate>
+  <div class="pills">${NETWORKS.map(([n,id],i)=>`<button type="button" class="pill ${i?"":"on"}" data-net="${id}">${provider(n)}${n}</button>`).join("")}</div>
+  ${field("wphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}
+  ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
+  <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
+  <div><small>Available: ${le(me.bal)}. Fee: ${WITHDRAW_FEE*100}%</small>${ERR}</div><button class="btn">Continue</button></form>`);
+ p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if("back"in d)back();
+  if(d.net){net=d.net;p.querySelectorAll("[data-net]").forEach(x=>x.classList.toggle("on",x===b))}
+  if(d.v)$("#amt").value=d.v};
+ p.onsubmit=e=>{e.preventDefault();
+  const phone=$("#wphone").value.trim(),amt=cents($("#amt").value),fee=Math.round(amt*WITHDRAW_FEE);
+  if(me.frozen)return fail("Your account is frozen.");
+  if(!isPhone(phone))return fail("Enter a 9-digit number starting with 0.");
+  if(amt<100)return fail("Enter an amount of at least NLe 1.");
+  if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Confirm your email in Settings.");
+  if(amt+fee>me.bal)return fail("Not enough balance for this amount and fee.");
+  const label=NETWORKS.find(x=>x[1]===net)[0];
+  document.activeElement.blur();
+  sheet(`<h2>Confirm</h2>${kv("Details","Withdraw to "+label)}${kv("Number",phone)}${kv("Amount",le(amt))}${kv("Fee",le(fee))}${kv("Total",le(amt+fee))}
+   <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
+  $("#cancel").onclick=closeSheet;
+  $("#ok").onclick=()=>askPin("Enter your PIN","Approve "+le(amt+fee),async pin=>{
+   const old=me.bal,r=await server({action:"withdraw_start",phone,provider:net,amount:amt,pin},true);
+   if(r.signout){closePin();expire();return}
+   if(r.error)return r.error;
+   await act("state");closePin();complete("Withdrawal to "+phone,amt,old);
+   setTimeout(checkWithdrawals,6000);
+  },true);
+ };
+}
+/* the server asks Monime; a failed payout puts the money back in the wallet */
+async function checkWithdrawals(){
+ const r=await server({action:"withdraw_check"},true),done=r.withdrawals||{};
+ if(me&&Object.keys(done).length){await act("state");if(me)render(false);if(Object.values(done).includes("failed"))toast("A withdrawal failed and the money was returned.")}
  return done;
 }
 
@@ -667,12 +693,11 @@ const changePin=()=>askPin("Current PIN","Confirm it is you",async old=>{
 $("#app").addEventListener("click",e=>{
  if(!me||!e.target.closest("#home, #nav"))return;
  const b=e.target.closest("button");if(!b)return;const d=b.dataset;
- if(d.go)d.go==="add"?depositPage():pay(d.go);
+ if(d.go)d.go==="add"?depositPage():d.go==="cash"?withdrawPage():pay(d.go);
  if(d.bill)pay("bill","",d.bill);
  if(d.tab){tab=+d.tab;render();refresh()}
  if("qr"in d)qrPage();
  if("hide"in d){hide=!hide;render(false)}
- if("card"in d)cardPage();
  if("details"in d)detailsPage();
  if("savings"in d)savingsPage();
  if("osusu"in d)osusuPage();
@@ -696,8 +721,10 @@ $("#app").addEventListener("click",e=>{
  if(d.tx)receipt(d.tx);
 });
 /* pick up money and requests sent by other people */
+let lastWd=0;
 async function refresh(){
  if(!me||busy||document.hidden||onPin)return;
+ if(Date.now()-lastWd>60000){lastWd=Date.now();checkWithdrawals()}
  const before=JSON.stringify(me),had=me.bal,r=await act("state");
  if(me&&!r.error&&JSON.stringify(me)!==before){
   render(false);if(me.bal>had){countTo(had);const n=me.notes.find(n=>!n.read);if(n)toast(n.msg)}}

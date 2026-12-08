@@ -61,7 +61,7 @@ async function sendCode(uid: string, to: string, purpose: string) {
       subject: `${code} is your SL Pay code`,
       textContent:
         `Your code to ${what} is ${code}.\n\nIt works for 10 minutes. Never share it with anyone.\n` +
-        `If you did not ask for it, ignore this email.\n\nSL Pay is a practice app. No real money moves.`,
+        `If you did not ask for it, ignore this email.`,
     }),
   });
   if (!r.ok) {
@@ -72,10 +72,17 @@ async function sendCode(uid: string, to: string, purpose: string) {
 }
 
 // ---------- mobile money deposits (Monime) ----------
-// Only test tokens are accepted: SL Pay is a practice app and holds no real money.
+// Test tokens (mon_test_) always work. A live token only works once MONIME_ALLOW_LIVE=yes is set as a secret,
+// so real money cannot start moving by accident.
 const MONIME_OFF = "Mobile money is not set up yet.";
-const monimeReady = () =>
-  (Deno.env.get("MONIME_TOKEN") ?? "").startsWith("mon_test_") && !!Deno.env.get("MONIME_SPACE_ID");
+const monimeReady = () => {
+  const t = Deno.env.get("MONIME_TOKEN") ?? "";
+  const ok = t.startsWith("mon_test_") || (t.startsWith("mon_") && Deno.env.get("MONIME_ALLOW_LIVE") === "yes");
+  return ok && !!Deno.env.get("MONIME_SPACE_ID");
+};
+class MonimeError extends Error {
+  constructor(public status: number, msg: string) { super(msg); }
+}
 async function monime(path: string, body?: unknown, key?: string) {
   const r = await fetch("https://api.monime.io/v1" + path, {
     method: body ? "POST" : "GET",
@@ -89,7 +96,7 @@ async function monime(path: string, body?: unknown, key?: string) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.result) throw new Error("monime " + r.status + " " + JSON.stringify(d.error ?? d));
+  if (!r.ok || !d.result) throw new MonimeError(r.status, "monime " + r.status + " " + JSON.stringify(d.error ?? d));
   return d.result;
 }
 
@@ -134,6 +141,53 @@ async function depositCheck(uid: string) {
     }
   }
   return { deposits: done };
+}
+
+// ---------- withdrawals to mobile money (Monime payout) ----------
+// The wallet is debited first. The money only goes back when Monime clearly refuses (4xx) or reports a failed payout.
+// A timeout or server error leaves the withdrawal pending so a payout that did go out is never paid twice.
+async function withdrawStart(uid: string, phone: string, provider: string, amount: number, pin: string) {
+  if (!monimeReady()) return { error: MONIME_OFF };
+  const made = await rpc("slp_withdraw_new", { uid, p_phone: phone, p_provider: provider, p_amount: amount, p_pin: pin });
+  if (made.error) return made;
+  try {
+    const out = await monime("/payouts", {
+      amount: { currency: "SLE", value: amount },
+      destination: { type: "momo", providerId: provider, phoneNumber: "+232" + phone.slice(1) },
+      metadata: { withdrawal: made.id },
+    }, made.id);
+    await admin.from("withdrawals").update({ monime_id: out.id }).eq("id", made.id);
+    return { id: made.id };
+  } catch (e) {
+    console.error(e);
+    if (e instanceof MonimeError && e.status >= 400 && e.status < 500) {
+      await rpc("slp_withdraw_settle", { p_id: made.id, p_paid: false });
+      return { error: "Mobile money refused the withdrawal. Your money was returned." };
+    }
+    return { id: made.id };
+  }
+}
+
+async function withdrawCheck(uid: string) {
+  const { data } = await admin.from("withdrawals").select("id,monime_id").eq("user_id", uid)
+    .eq("status", "pending").not("monime_id", "is", null).order("created_at", { ascending: false }).limit(6);
+  const done: Record<string, string> = {};
+  if (!monimeReady()) return { withdrawals: done };
+  for (const w of data ?? []) {
+    try {
+      const out = await monime("/payouts/" + encodeURIComponent(w.monime_id));
+      if (out.status === "completed") {
+        await rpc("slp_withdraw_settle", { p_id: w.id, p_paid: true });
+        done[w.id] = "completed";
+      } else if (out.status === "failed" || out.status === "cancelled" || out.status === "rejected") {
+        await rpc("slp_withdraw_settle", { p_id: w.id, p_paid: false });
+        done[w.id] = "failed";
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  return { withdrawals: done };
 }
 
 const isPin = (v: string) => /^\d{4}$/.test(v);
@@ -229,6 +283,11 @@ Deno.serve(async (req) => {
     }
     if (b.action === "deposit_start") return reply(await depositStart(uid, s("phone"), Math.round(Number(b.amount) || 0)));
     if (b.action === "deposit_check") return reply(await depositCheck(uid));
+    if (b.action === "withdraw_start") {
+      if (!isPin(s("pin"))) return no("Enter your 4-digit PIN.");
+      return reply(await withdrawStart(uid, s("phone"), s("provider"), Math.round(Number(b.amount) || 0), s("pin")));
+    }
+    if (b.action === "withdraw_check") return reply(await withdrawCheck(uid));
     return no("Unknown request.");
   } catch (e) {
     console.error(e);
