@@ -14,11 +14,11 @@ airtime, bills, merchant pay, QR pay, savings goals, notifications, history, adm
 ## Try sending money
 Create two accounts on the same phone, send from one, then log in to the other.
 
-Admin password: `admin123`
+The first time you open Admin sign in, you create your own admin password (8+ characters). There is no shared default password.
 
 ## Limits
 Data stays in this browser. Anyone with access to the device can read or change it, and the admin
-password is visible in the code. Real money needs a secure server and a licence.
+password is stored only in this browser. Real money needs a secure server and a licence.
 
 ## Credits
 QR encoder (c) Kazuhiko Arase, MIT. QR reader: jsQR (Apache 2.0), loaded from jsDelivr.

@@ -12,7 +12,6 @@ const T={data:{title:"Buy data",to:"Phone number",ph:"076000000",fee:0,opts:["Or
  bill:{title:"Pay bill",to:"Meter or account number",ph:"04123456789",fee:0,opts:["EDSA","Water","DSTV","School fees","GovPay","Ticket"]},
  shop:{title:"Pay merchant",to:"Merchant code (6 digits)",ph:"654321",fee:0},
  add:{title:"Add money",to:"Agent code (6 digits)",ph:"123456",fee:0}};
-const ADMIN_PASSWORD="admin123"; // demo only: anything in front-end code can be read
 
 /* ---------- storage ---------- */
 let db={users:{},last:""};
@@ -43,7 +42,7 @@ async function hash(text,salt){
 let toastTimer;
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("on");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("on"),2800)}
 function notify(user,msg){user.notes.unshift({id:uid(),msg,at:Date.now(),read:false});user.notes.length=Math.min(user.notes.length,50)}
-function record(user,kind,title,amt,fee=0){user.tx.unshift({id:"SLP-DEMO-"+uid().toUpperCase(),kind,title,amt,fee,at:Date.now()})}
+function record(user,kind,title,amt,fee=0){user.tx.unshift({id:"SLP-"+uid().toUpperCase(),kind,title,amt,fee,at:Date.now()})}
 function confetti(host){for(let i=0;i<34;i++){const b=document.createElement("i");b.className="bit";const a=Math.random()*6.28,r=90+Math.random()*170;
  b.style.cssText=`background:${["#c8f25c","#0a8f5b","#2457e6","#ffb43a"][i%4]};--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r+60}px;--r:${Math.random()*720}deg`;host.append(b);setTimeout(()=>b.remove(),1400)}}
 
@@ -108,10 +107,8 @@ function pinStep(){
  askPin("Create your PIN","4 digits, used to approve payments",async first=>{
   askPin("Confirm your PIN","Type the same 4 digits",async again=>{
    if(again!==first){pinStep();$("#lockmsg").textContent="PINs did not match. Start again";return}
-   const salt=uid()+uid(),u={name:draft.name,phone:draft.phone,email:draft.email,alias:draft.alias,salt,pass:await hash(draft.pass,salt),pin:await hash(again,salt),bal:100000,tx:[],goals:[],notes:[],frozen:false};
-   record(u,"in","Welcome bonus",100000);notify(u,"Welcome to SL Pay. You got NLe 1,000.00 demo money.");
-   const friend=draft.refcode&&Object.values(db.users).find(x=>x.ref===draft.refcode);
-   if(friend)for(const [x,why] of [[u,"Referral bonus"],[friend,"Referral: "+u.name]]){x.bal+=500;record(x,"in",why,500);notify(x,why+": NLe 5.00 demo money.")}
+   const salt=uid()+uid(),u={name:draft.name,phone:draft.phone,email:draft.email,alias:draft.alias,salt,pass:await hash(draft.pass,salt),pin:await hash(again,salt),bal:0,tx:[],goals:[],notes:[],frozen:false};
+   notify(u,"Welcome to SL Pay.");
    db.users[u.phone]=u;for(const k in draft)delete draft[k];
    closePin();enter(u);confetti($("#app"));
   });
@@ -220,13 +217,13 @@ const forms={
   askPin("Enter your PIN","Confirm it is you",async pin=>{
    if(await hash(pin,u.salt)!==u.pin)return "Wrong PIN. Try again";
    u.pass=await hash(pw,u.salt);db.last=u.phone;save();closePin();login();toast("Password changed. Log in now.")})},
- admin(){if($("#pw").value!==ADMIN_PASSWORD)return fail("Wrong admin password.");admin()}
+ async admin(){const pw=$("#pw").value;if(!db.admin){if(pw.length<8)return fail("Use at least 8 characters.");if(pw!==$("#pw2").value)return fail("The passwords do not match.");const salt=uid()+uid();db.admin={salt,pass:await hash(pw,salt)};save();return admin()}if(await hash(pw,db.admin.salt)!==db.admin.pass)return fail("Wrong admin password.");admin()}
 };
 
 /* ---------- admin ---------- */
 function adminLogin(){
- auth(`${head("Admin","welcome")}<form class="col stagger" data-f="admin" novalidate>${field("pw","Admin password",`type="password"`)}
- <small>Demo password: ${ADMIN_PASSWORD}</small><div class="err" aria-live="polite"></div><button class="btn">Open dashboard</button></form>`);
+ auth(`${head("Admin","welcome")}<form class="col stagger" data-f="admin" novalidate>${field("pw",db.admin?"Admin password":"Create an admin password (8+ characters)",`type="password"`)}${db.admin?"":field("pw2","Type it again",`type="password"`)}
+ <div class="err" aria-live="polite"></div><button class="btn">${db.admin?"Open dashboard":"Create and open"}</button></form>`);
 }
 function admin(){
  const users=Object.values(db.users),all=users.flatMap(u=>u.tx.map(t=>({...t,who:u.name}))).sort((a,b)=>b.at-a.at);
@@ -237,15 +234,15 @@ function admin(){
  <div class="stats">${stat("Users",users.length)}${stat("Transactions",all.length)}${stat("In wallets",le(users.reduce((s,u)=>s+u.bal,0)))}${stat("In savings",le(users.reduce((s,u)=>s+u.goals.reduce((a,g)=>a+g.saved,0),0)))}</div>
  <div class="card"><b>Transactions, last 7 days</b><div class="chart">${days.map(d=>`<div><small>${d.n}</small><i style="height:${d.n/top*70}%"></i><small>${d.l}</small></div>`).join("")}</div></div>
  <h3>Users</h3>${users.length?users.map(u=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(u.name)}</b><br><small>${u.phone}${u.frozen?", frozen":""}</small></span><span class="money">${le(u.bal)}</span></div>
-  <div class="pills"><button class="pill" data-a="freeze" data-p="${u.phone}">${u.frozen?"Unfreeze":"Freeze"}</button><button class="pill" data-a="gift" data-p="${u.phone}">Give NLe 100</button></div></div>`).join(""):"<small>No users yet.</small>"}
+  <div class="pills"><button class="pill" data-a="freeze" data-p="${u.phone}">${u.frozen?"Unfreeze":"Freeze"}</button></div></div>`).join(""):"<small>No users yet.</small>"}
  <h3>Latest activity</h3><div class="list">${all.slice(0,8).map(t=>`<div class="row"><span class="grow"><b>${esc(t.title)}</b><small>${esc(t.who)}, ${when(t.at)}</small></span><span class="money">${le(t.amt)}</span></div>`).join("")||"<p><small>Nothing yet.</small></p>"}</div>`);
 }
 $("#auth").addEventListener("submit",e=>{e.preventDefault();forms[e.target.dataset.f]()});
 $("#auth").addEventListener("click",e=>{
  const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,u=db.users[b.dataset.p];
- if(a==="freeze"||a==="gift"){
+ if(a==="freeze"){
   if(a==="freeze"){u.frozen=!u.frozen;notify(u,u.frozen?"Your account was frozen by the admin.":"Your account is active again.")}
-  else{u.bal+=10000;record(u,"in","Gift from admin",10000);notify(u,"Admin sent you NLe 100.00 demo money.")}
+  
   const y=$("#auth").scrollTop;save();admin();$("#auth").scrollTop=y;return}
  if(a==="way")return setWay(b.dataset.w);
  ({welcome,signup,login,forgot,admin:adminLogin})[a]();
@@ -306,7 +303,7 @@ function settingsView(){
  const dark=document.documentElement.dataset.theme==="dark"||(!document.documentElement.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);
  return `${header()}<h2>Settings</h2>
  <div class="card" style="flex-direction:row;align-items:center"><label for="photo" class="photo">${avatar()}<small>Change</small></label><input type="file" id="photo" accept="image/*" hidden><span style="min-width:0"><b>${esc(me.name)}</b><br><small>+232 ${me.phone.slice(1)}${me.alias?" · @"+esc(me.alias):""}</small></span></div>
- <div class="card refer"><div><b>Invite a friend</b><br><small>You both get NLe 5 demo money when they sign up on this phone with your code.</small></div><button class="pill" data-copy>Code: ${me.ref}</button></div>
+ <div class="card refer"><div><b>Invite a friend</b><br><small>Share your code with friends so they can link their account to yours when they sign up.</small></div><button class="pill" data-copy>Code: ${me.ref}</button></div>
  <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("lock","Update PIN code",'data-change="pin"')}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
  <small class="grp">General</small><div class="list">${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
  <div class="list">${setRow("out","Log out","data-logout")}</div>`;
