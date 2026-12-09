@@ -577,7 +577,8 @@ async function pickContacts(input){
  list.sort((a,b)=>(on.has(b.ph)-on.has(a.ph))||a.name.localeCompare(b.name));
  const row=x=>{const u=on.has(x.ph);
   return `<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(x.name)}</b><br>${netLine(netOf(x.ph),x.ph+(u?" · on SL Pay":""))}</span><button type="button" class="pill ${u?"on":""}" ${u?"data-pick":"data-invite"}="${x.ph}">${u?"Select":"Invite"}</button><button type="button" class="pill" data-del="${x.ph}" aria-label="Remove ${esc(x.name)}">✕</button></div></div>`};
- sheet(`<div class="top"><h2 style="flex:1">Contacts</h2></div>${list.map(row).join("")||"<small>No contacts yet. Add one below.</small>"}<button class="btn" style="margin-top:12px" id="cadd">Add contact</button>${CAN_PICK?`<button class="btn alt" style="margin-top:10px" id="cimp">Import from phone</button>`:""}<button class="btn alt" style="margin-top:10px" id="cclose">Close</button>`);
+ sheet(`<div class="top"><h2 style="flex:1">Contacts</h2></div>${(()=>{const u=list.filter(x=>on.has(x.ph)),o=list.filter(x=>!on.has(x.ph));
+  return (u.length?`<small class="grp">On SL Pay (${u.length})</small>${u.map(row).join("")}`:"")+(o.length?`<small class="grp">Not on SL Pay yet (${o.length})</small>${o.map(row).join("")}`:"")||"<small>No contacts yet. Import from your phone or add one.</small>"})()}${CAN_PICK?`<button class="btn" style="margin-top:12px" id="cimp">Import from phone</button><button class="btn alt" style="margin-top:10px" id="cadd">Add contact</button>`:`<button class="btn" style="margin-top:12px" id="cadd">Add contact</button>`}<button class="btn alt" style="margin-top:10px" id="cclose">Close</button>`);
  const sh=$("#sheet");
  $("#cclose").onclick=closeSheet;
  $("#cadd").onclick=()=>addContactSheet(input);
