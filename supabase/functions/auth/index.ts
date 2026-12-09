@@ -34,6 +34,25 @@ async function signIn(ident: string, password: string) {
   return { session: { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at } };
 }
 
+// ---------- email layout ----------
+// Simple table layout with inline styles so it looks right in Gmail, Outlook and phone mail apps.
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+function codeEmail(code: string, what: string) {
+  return `<!doctype html><html><body style="margin:0;padding:0;background:#f5f8f7;font-family:Arial,Helvetica,sans-serif;color:#071b24">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f8f7;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e0eae7">
+<tr><td style="background:#063c35;padding:22px 28px;color:#ffffff;font-size:22px;font-weight:bold">SL Pay</td></tr>
+<tr><td style="padding:28px">
+<p style="margin:0 0 8px;font-size:16px">Hello,</p>
+<p style="margin:0 0 20px;font-size:16px;line-height:1.5">Use this code to ${esc(what)}:</p>
+<p style="margin:0 0 20px;text-align:center;font-size:34px;letter-spacing:8px;font-weight:bold;color:#00935a;background:#f5f8f7;border-radius:12px;padding:16px 0">${esc(code)}</p>
+<p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#586d74">The code works for 10 minutes. Never share it with anyone. SL Pay staff will never ask for it.</p>
+<p style="margin:0;font-size:14px;line-height:1.5;color:#586d74">If you did not ask for this code, you can ignore this email. Your account is safe.</p>
+</td></tr>
+<tr><td style="padding:16px 28px;background:#f5f8f7;font-size:12px;color:#586d74">SL Pay, mobile money wallet for Sierra Leone</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
 // ---------- email (Brevo) ----------
 const KEY = () => Deno.env.get("BREVO_API_KEY") ?? "";
 const NOT_SET = "Email sending is not set up yet. Try again later.";
@@ -62,6 +81,7 @@ async function sendCode(uid: string, to: string, purpose: string) {
       textContent:
         `Your code to ${what} is ${code}.\n\nIt works for 10 minutes. Never share it with anyone.\n` +
         `If you did not ask for it, ignore this email.`,
+      htmlContent: codeEmail(String(code), what),
     }),
   });
   if (!r.ok) {
