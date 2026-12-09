@@ -504,9 +504,11 @@ function closeSheet(){$("#sheet").inert=true;$("#sheet").classList.remove("on");
 $("#scrim").onclick=closeSheet;
 
 /* ---------- payments ---------- */
+const sendTabs=on=>`<div class="pills"><button type="button" class="pill ${on==="slpay"?"on":""}" data-tab="slpay">SL Pay account</button><button type="button" class="pill ${on==="momo"?"on":""}" data-tab="momo">Mobile money</button></div>`;
 function pay(kind,prefill="",choice){
  const c=T[kind];let opt=choice||c.opts?.[0]||"";
  const p=page(c.title,`<form class="col" novalidate>
+  ${kind==="send"?sendTabs("slpay"):""}
   ${c.opts?`<div class="pills">${c.opts.map(o=>`<button type="button" class="pill ${o===opt?"on":""}" data-opt="${o}">${provider(o)}${o}</button>`).join("")}</div>`:""}
   <div>${field("to",c.to,`inputmode="numeric" placeholder="e.g. ${c.ph}" value="${esc(prefill)}"`)}<small id="who" aria-live="polite"></small></div>
   ${kind==="send"?contactsBtn():""}
@@ -521,6 +523,7 @@ function pay(kind,prefill="",choice){
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if("back"in d)back();
   if("contacts"in d)pickContacts($("#to"));
+  if(d.tab==="momo")withdrawPage(true);
   if(d.opt){opt=d.opt;p.querySelectorAll("[data-opt]").forEach(x=>x.classList.toggle("on",x===b))}
   if(d.v)$("#amt").value=d.v};
  p.onsubmit=e=>{
@@ -678,39 +681,47 @@ async function checkDeposits(){
 }
 
 /* ---------- withdraw to a mobile money number (Monime payout) ---------- */
-function withdrawPage(){
- let net=NETWORKS[0][1];
- const p=page("Withdraw",`<form class="col" novalidate>
+function withdrawPage(other=false){
+ let net=NETWORKS[0][1],wname="",wtimer;
+ const p=page(other?"Send money":"Withdraw",`<form class="col" novalidate>
+  ${other?sendTabs("momo"):""}
   <div class="pills">${NETWORKS.map(([n,id],i)=>`<button type="button" class="pill ${i?"":"on"}" data-net="${id}">${provider(n)}${n}</button>`).join("")}</div>
-  <div>${field("wphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}<small id="wnet" aria-live="polite"></small></div>
+  <div>${field("wphone",other?"Recipient's mobile money number":"Mobile money number",`inputmode="numeric" maxlength="9" ${other?`placeholder="e.g. 076000000"`:`value="${esc(me.phone)}"`}`)}<small id="wnet" aria-live="polite"></small></div>
   ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
   <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
   <div><small>Available: ${le(me.bal)}. Fee: ${WITHDRAW_FEE*100}%</small>${ERR}</div><button class="btn">Continue</button></form>`);
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if("back"in d)back();
+  if(d.tab==="slpay")pay("send");
   if(d.net){net=d.net;p.querySelectorAll("[data-net]").forEach(x=>x.classList.toggle("on",x===b))}
   if(d.v)$("#amt").value=d.v};
  const wsync=()=>{const v=$("#wphone").value.trim(),n=netOf(v),hit=NETWORKS.find(x=>x[0]===n);
   $("#wnet").innerHTML=netLine(n,n?n+" number":isPhone(v)?"Network not recognised. Choose it above.":"");
-  if(hit){net=hit[1];p.querySelectorAll("[data-net]").forEach(x=>x.classList.toggle("on",x.dataset.net===hit[1]))}};
+  if(hit){net=hit[1];p.querySelectorAll("[data-net]").forEach(x=>x.classList.toggle("on",x.dataset.net===hit[1]))}
+  if(other){clearTimeout(wtimer);wname="";
+   if(isPhone(v)&&v!==me.phone)wtimer=setTimeout(async()=>{const r=await act("lookup",{to:v});
+    if(!$("#wphone")||$("#wphone").value.trim()!==v||r.error)return;wname=r.name||"";
+    $("#wnet").innerHTML=netLine(n,r.name?`You are about to send money to ${r.name} on ${n||"mobile money"}`:`${n?n+" number. ":""}Not an SL Pay user, so no name is shown. Check the number.`)},350)}};
  p.oninput=e=>{if(e.target.id==="wphone")wsync()};wsync();
  p.onsubmit=e=>{e.preventDefault();
   const phone=$("#wphone").value.trim(),amt=cents($("#amt").value),fee=Math.round(amt*WITHDRAW_FEE);
   if(me.frozen)return fail("Your account is frozen.");
   if(!isPhone(phone))return fail("Enter a 9-digit number starting with 0.");
+  if(other&&phone===me.phone)return fail("Use Withdraw to move money to your own number.");
+  if(netOf(phone)==="Qcell")return fail("Qcell numbers cannot receive mobile money yet.");
   if(amt<100)return fail("Enter an amount of at least NLe 1.");
   if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Confirm your email in Settings.");
   if(amt+fee>me.bal)return fail("Not enough balance for this amount and fee.");
   const label=NETWORKS.find(x=>x[1]===net)[0];
   document.activeElement.blur();
-  sheet(`<h2>Confirm</h2>${kv("Details","Withdraw to "+label)}${kv("Number",phone)}${kv("Amount",le(amt))}${kv("Fee",le(fee))}${kv("Total",le(amt+fee))}
+  sheet(`<h2>Confirm</h2>${kv("Details",(other?"Send to ":"Withdraw to ")+label)}${other?kv("Recipient",wname||"Not an SL Pay user"):""}${kv("Number",phone)}${kv("Amount",le(amt))}${kv("Fee",le(fee))}${kv("Total",le(amt+fee))}
    <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
   $("#cancel").onclick=closeSheet;
   $("#ok").onclick=()=>askPin("Enter your PIN","Approve "+le(amt+fee),async pin=>{
    const old=me.bal,r=await server({action:"withdraw_start",phone,provider:net,amount:amt,pin},true);
    if(r.signout){closePin();expire();return}
    if(r.error)return r.error;
-   await act("state");closePin();complete("Withdrawal to "+phone,amt,old);
+   await act("state");closePin();complete((other?"Sent to "+(wname||phone):"Withdrawal to "+phone),amt,old);
    setTimeout(checkWithdrawals,6000);
   },true);
  };
