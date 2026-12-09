@@ -170,7 +170,7 @@ create function public.slp_school_hook_result(p_invoice uuid, p_ok boolean) retu
 create function public.slp_school_auth(p_key text) returns uuid language sql security definer set search_path='' as $$
   update public.school_keys set last_used_at=now()
   where key_hash=encode(extensions.digest(coalesce(p_key,''),'sha256'),'hex') and revoked_at is null
-    and school_id in (select id from public.schools s join public.profiles p on p.id=s.owner where not p.frozen)
+    and school_id in (select s.id from public.schools s join public.profiles p on p.id=s.owner where not p.frozen)
   returning school_id $$;
 
 create function public.slp_school_invoice_new(p_school uuid, p_student_id text, p_student_name text, p_amount bigint, p_desc text, p_ref text) returns jsonb language plpgsql security definer set search_path='' as $$

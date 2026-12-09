@@ -35,10 +35,23 @@ Create your account in the app, then run in the Supabase SQL editor:
 
 Log in again and open Settings → Admin dashboard.
 
+## School fees API
+Schools collect fees through SL Pay. In the app: Settings → School payments → register the school (needs a confirmed email),
+create an API key, and optionally set a webhook address. The school's own system then creates fee requests by API; a parent pays
+with the 8-character code (or a `#pay=CODE` link) and their PIN; the money goes into the school owner's wallet.
+Full guide with examples: [docs/school-api.md](docs/school-api.md).
+
+To turn it on:
+1. Run `supabase/migrations/08_slpay_schools.sql` in the Supabase SQL editor.
+2. Deploy the updated `auth` function and the new `school-api` function. **Both need JWT verification OFF**
+   (`school-api` checks the school's API key itself).
+3. Optional secret `SLPAY_SITE` sets the website address used in pay links (default is the GitHub Pages address above).
+
 ## Files
 - `index.html`, `css/`, `js/`, `img/` the website and app
 - `config.js` the Supabase address and public key
-- `supabase/` database setup (run the migrations in order) and the `auth` server function (JWT check off; it checks tokens itself)
+- `supabase/` database setup (run the migrations in order), the `auth` server function and the `school-api` server function (JWT check off; each checks its own credentials)
+- `docs/school-api.md` guide for schools' developers
 
 ## Before sharing widely
 Company names and logos belong to their owners. Ask them for permission to use the logos, or remove them.
