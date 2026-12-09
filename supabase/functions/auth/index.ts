@@ -100,6 +100,13 @@ async function monime(path: string, body?: unknown, key?: string) {
   return d.result;
 }
 
+// Orange Money = m17, Afrimoney (Africell) = m18, from the first 3 digits. Unknown prefixes are not restricted.
+const NETS: Record<string, [string, string[]]> = {
+  m17: ["Orange Money", ["072", "073", "075", "076", "078", "079"]],
+  m18: ["Afrimoney", ["030", "033", "077", "088", "099"]],
+};
+const netOf = (phone: string) => Object.entries(NETS).find(([, [, p]]) => p.includes(phone.slice(0, 3)));
+
 async function depositStart(uid: string, phone: string, amount: number) {
   if (!monimeReady()) return { error: MONIME_OFF };
   const made = await rpc("slp_deposit_new", { uid, p_phone: phone, p_amount: amount });
@@ -111,10 +118,11 @@ async function depositStart(uid: string, phone: string, amount: number) {
       amount: { currency: "SLE", value: amount },
       duration: "15m",
       authorizedPhoneNumber: "+232" + phone.slice(1),
+      ...(netOf(phone) ? { authorizedProviders: [netOf(phone)![0]] } : {}),
       reference: made.id,
     }, made.id);
     await admin.from("deposits").update({ monime_id: code.id, ussd: code.ussdCode }).eq("id", made.id);
-    return { id: made.id, ussd: code.ussdCode };
+    return { id: made.id, ussd: code.ussdCode, network: netOf(phone)?.[1][0] };
   } catch (e) {
     console.error(e);
     await rpc("slp_deposit_settle", { p_id: made.id, p_paid: false });

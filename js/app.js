@@ -568,14 +568,18 @@ function qrPage(){
 }
 
 /* ---------- deposit from a mobile money number (Monime) ---------- */
+const NETS={Orange:["072","073","075","076","078","079"],Africell:["030","033","077","088","099"]};
+const netOf=n=>Object.keys(NETS).find(k=>NETS[k].includes(n.slice(0,3)))||"";
+function showNet(){const v=$("#dphone").value.trim(),k=v.length>=3?netOf(v):"";$("#net").textContent=k?(k==="Orange"?"Orange Money":"Afrimoney (Africell)")+" number":""}
 function depositPage(){
  const p=page("Add money",`<form class="col" novalidate>
-  ${field("dphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}
+  ${field("dphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}<small id="net" aria-live="polite"></small>
   ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
   <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
   ${ERR}<button class="btn">Get payment code</button></form>
   <small>Payments are processed by Monime.</small>`);
  p.dataset.name="deposit";
+ p.oninput=e=>{if(e.target.id==="dphone")showNet()};showNet();
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if("back"in d)back();if(d.v)$("#amt").value=d.v};
  p.onsubmit=e=>{e.preventDefault();working(e.target,async()=>{
@@ -587,8 +591,8 @@ function depositPage(){
   if(me&&p.dataset.name==="deposit")depositWait(r,phone,amount)})};
  checkDeposits();
 }
-function depositWait({id,ussd},phone,amount){
- const p=page("Dial to pay",`<div class="card ussd"><small>On ${esc(phone)}, dial</small><b>${esc(ussd)}</b><small>to pay ${le(amount)}. The code works for 15 minutes.</small></div>
+function depositWait({id,ussd,network},phone,amount){
+ const p=page("Dial to pay",`<div class="card ussd"><small>On ${esc(phone)}${network?" ("+esc(network)+")":""}, dial</small><b>${esc(ussd)}</b><small>to pay ${le(amount)}. The code works for 15 minutes.</small></div>
   <a class="btn" href="tel:${esc(encodeURIComponent(ussd))}">Open dialer</a><button type="button" class="btn alt" data-copyussd>Copy code</button>
   <div class="waiting" role="status"><div class="spinner"></div><span id="dstate">Waiting for your payment…</span></div>`);
  const mine=p.dataset.name="wait-"+id;
