@@ -286,7 +286,6 @@ input:focus{border-color:var(--green);outline:0}
 .s-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;color:#bfe0d5}
 .s-grid li{background:#ffffff0d;border:1px solid #12e6a033;border-radius:18px;padding:20px;transition:transform .3s,border-color .3s,opacity .6s,translate .6s}
 .s-grid li:hover{transform:translateY(-4px);border-color:#12e6a0}.s-grid b{display:block;color:#fff;font:700 18px var(--display);margin-bottom:6px}
-.soon{font:600 11px var(--body);border:1px solid #12e6a066;color:#12e6a0;border-radius:99px;padding:2px 8px;white-space:nowrap}
 .rv{opacity:0;translate:0 26px;transition:opacity .6s,translate .6s}.rv.shown{opacity:1;translate:0 0}
 .s-split figure{margin:0;min-width:0}.s-split figure img{display:block;width:100%;border-radius:22px}.s-split figcaption{font-size:11px;color:#8fbfb0;text-align:right}
 #site .s-cta{text-align:center;padding-block:48px}
