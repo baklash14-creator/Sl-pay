@@ -384,18 +384,18 @@ function savingsPage(){
 }
 /* shows who owns a number while it is typed */
 let lookTimer;
-function lookup(){
+function lookup(verb="send money to"){
  const input=$("#to"),v=input.value.trim();clearTimeout(lookTimer);$("#who").textContent="";
  if(!isPhone(v)||v===me.phone)return;
  const net=netOf(v);$("#who").innerHTML=netLine(net,net);
  lookTimer=setTimeout(async()=>{const r=await act("lookup",{to:v});
   if(input.isConnected&&input.value.trim()===v&&r.error){$("#who").innerHTML=netLine(net,(net?net+" · ":"")+"Could not check the name. Try again.")}
-  else if(input.isConnected&&input.value.trim()===v){$("#who").innerHTML=netLine(net,(net?net+" · ":"")+(r.name?"SL Pay user: "+r.name:"No SL Pay account has this number"));input.dataset.name=r.name||""}},350);
+  else if(input.isConnected&&input.value.trim()===v){$("#who").innerHTML=netLine(net,(r.name?"":net?net+" · ":"")+(r.name?`You are about to ${verb} ${r.name}${net?" on "+net:""}`:"No SL Pay account has this number"));input.dataset.name=r.name||""}},350);
 }
 function requestPage(){
  const p=page("Request money",`<form class="col" novalidate><div>${field("to","Phone number of the person",`inputmode="numeric" maxlength="9" placeholder="e.g. 076000000"`)}<small id="who" aria-live="polite"></small></div>
   ${contactsBtn()}${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}${field("note","Note (optional)",`maxlength="40" placeholder="e.g. Lunch"`)}${ERR}<button class="btn">Send request</button></form>`);
- p.oninput=e=>{if(e.target.id==="to")lookup()};
+ p.oninput=e=>{if(e.target.id==="to")lookup("request money from")};
  p.addEventListener("click",e=>{if(e.target.closest("[data-contacts]"))pickContacts($("#to"))});
  p.onsubmit=e=>{e.preventDefault();working(e.target,async()=>{const to=$("#to").value.trim(),amt=cents($("#amt").value);
   if(!isPhone(to)||to===me.phone)return fail("Enter another person's 9-digit number.");
@@ -537,7 +537,8 @@ function pay(kind,prefill="",choice){
   const name=kind==="send"&&$("#to").dataset.name;
   const title={send:"To "+(name||to),air:opt+" airtime",data:opt+" data",bill:opt,shop:"Merchant "+to}[kind];
   document.activeElement.blur();
-  sheet(`<h2>Confirm</h2>${kv("Details",title)}${kv("Number or code",to)}${kv("Amount",le(amt))}${kv("Fee",le(fee))}${kv("Total",le(amt+fee))}
+  const tnet=kind==="send"?netOf(to):"";
+  sheet(`<h2>Confirm</h2>${kv("Details",title)}${tnet?`<div class="kv"><span>Network</span><span>${netLine(tnet,tnet)}</span></div>`:""}${kv("Number or code",to)}${kv("Amount",le(amt))}${kv("Fee",le(fee))}${kv("Total",le(amt+fee))}
    <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
   $("#cancel").onclick=closeSheet;
   $("#ok").onclick=()=>pinDo("Approve "+le(amt+fee),"pay",{kind,to,opt,amt},old=>complete(title,amt,old));
