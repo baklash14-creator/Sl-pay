@@ -21,7 +21,6 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
 .stagger>*{animation:rise .5s cubic-bezier(.22,.9,.25,1) backwards}
 .stagger>:nth-child(2){animation-delay:.07s}.stagger>:nth-child(3){animation-delay:.14s}.stagger>:nth-child(4){animation-delay:.21s}.stagger>:nth-child(5){animation-delay:.28s}.stagger>:nth-child(6){animation-delay:.35s}
 @keyframes rise{from{opacity:0;transform:translateY(22px)}}
-.demo{font-size:11px;font-weight:700;background:var(--lime);color:#173300;border-radius:99px;padding:3px 9px;white-space:nowrap}
 .balance{position:relative;overflow:hidden;border-radius:26px;padding:20px;color:#fff;background:linear-gradient(135deg,#064a3c,#0a8f5b 55%,#2457e6);isolation:isolate}
 .balance::before,.balance::after{content:"";position:absolute;width:260px;height:260px;border-radius:44%;background:#ffffff17;z-index:-1;animation:spin 11s linear infinite}
 .balance::before{right:-90px;top:-130px}.balance::after{left:-80px;bottom:-190px;animation-duration:17s;animation-direction:reverse}
@@ -287,7 +286,6 @@ input:focus{border-color:var(--green);outline:0}
 .s-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;color:#bfe0d5}
 .s-grid li{background:#ffffff0d;border:1px solid #12e6a033;border-radius:18px;padding:20px;transition:transform .3s,border-color .3s,opacity .6s,translate .6s}
 .s-grid li:hover{transform:translateY(-4px);border-color:#12e6a0}.s-grid b{display:block;color:#fff;font:700 18px var(--display);margin-bottom:6px}
-.soon{font:600 11px var(--body);border:1px solid #12e6a066;color:#12e6a0;border-radius:99px;padding:2px 8px;white-space:nowrap}
 .rv{opacity:0;translate:0 26px;transition:opacity .6s,translate .6s}.rv.shown{opacity:1;translate:0 0}
 .s-split figure{margin:0;min-width:0}.s-split figure img{display:block;width:100%;border-radius:22px}.s-split figcaption{font-size:11px;color:#8fbfb0;text-align:right}
 #site .s-cta{text-align:center;padding-block:48px}
@@ -318,3 +316,5 @@ form.card{margin:0}
 .ussd{align-items:center;text-align:center}.ussd b{font:800 clamp(26px,8vw,34px) var(--display);overflow-wrap:anywhere}
 a.btn{display:block;text-align:center;text-decoration:none}
 .waiting{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--mute)}.waiting .spinner{width:26px;height:26px;border-width:3px;margin:0;flex:none}
+.netline{display:inline-flex;align-items:center;gap:6px;margin-top:4px}
+.netline .plogo{width:34px;height:20px;margin:0;padding:1px;border-radius:5px}

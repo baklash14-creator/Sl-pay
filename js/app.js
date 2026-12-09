@@ -70,6 +70,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const when=t=>new Date(t).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 const cents=raw=>/^\d+(\.\d{1,2})?$/.test(raw.trim())?Math.round(Number(raw)*100):0;
 const isPhone=p=>/^0\d{8}$/.test(p);
+/* network from the first two digits after the 0 (Qcell numbers are not detected) */
+const NET_PREFIX={Orange:["72","73","74","75","76","78","79"],Africell:["30","33","77","88","99"]};
+/* network line with its logo; text is escaped because it can hold a user name */
+const netLine=(n,t)=>n?`<span class="netline">${provider(n)}<span>${esc(t)}</span></span>`:esc(t||"");
+const netOf=v=>isPhone(v)?(Object.keys(NET_PREFIX).find(n=>NET_PREFIX[n].includes(v.slice(1,3)))||""):"";
 const isMail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
 const isIn=t=>t.kind==="in"||t.kind==="add";
 const WITHDRAW_FEE=.02,NETWORKS=[["Orange","m17"],["Africell","m18"]];
@@ -334,7 +339,7 @@ function settingsView(){
  const dark=document.documentElement.dataset.theme==="dark"||(!document.documentElement.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);
  return `${header()}<h2>Settings</h2>
  <div class="card" style="flex-direction:row;align-items:center"><label for="photo" class="photo">${avatar()}<small>Change</small></label><input type="file" id="photo" accept="image/*" hidden><span style="min-width:0"><b>${esc(me.name)}</b><br><small>+232 ${me.phone.slice(1)}${me.alias?" · @"+esc(me.alias):""}</small></span></div>
- <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("lock","Update PIN code",'data-change="pin"')}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
+ <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("user","Invite friends","data-invitefriends")}${setRow("lock","Update PIN code",'data-change="pin"')}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
  <small class="grp">General</small><div class="list">${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
  <div class="list">${setRow("out","Log out","data-logout")}</div>`;
 }
@@ -367,8 +372,9 @@ function historyPage(){
 }
 function receipt(id){
  const t=me.tx.find(x=>x.id===id);
- sheet(`<div class="top"><h2 style="flex:1">Receipt</h2></div>${kv("Details",t.title)}${kv("Amount",le(t.amt))}${kv("Fee",le(t.fee))}${kv("Date",when(t.at))}${kv("Reference",t.id)}<button class="btn" style="margin-top:16px" id="close">Close</button>`);
+ sheet(`<div class="top"><h2 style="flex:1">Receipt</h2></div>${kv("Details",t.title)}${kv("Amount",le(t.amt))}${kv("Fee",le(t.fee))}${kv("Date",when(t.at))}${kv("Reference",t.id)}<button class="btn" style="margin-top:16px" id="shr">Share receipt</button><button class="btn alt" style="margin-top:10px" id="close">Close</button>`);
  $("#close").onclick=closeSheet;
+ $("#shr").onclick=()=>shareText(`SL Pay receipt\n${t.title}\nAmount: ${le(t.amt)}\nFee: ${le(t.fee)}\nDate: ${when(t.at)}\nReference: ${t.id}`);
 }
 function savingsPage(){
  const p=page("Savings",`${me.goals.map(g=>{const q=Math.min(1,g.saved/g.target);return `<div class="card"><div class="top"><svg class="ring" viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="28"/>${q?`<circle class="v" cx="33" cy="33" r="28" stroke-dasharray="176" style="stroke-dashoffset:${176*(1-q)}"/>`:""}</svg><span style="flex:1;min-width:0"><b>${esc(g.name)}</b><br><small>${le(g.saved)} of ${le(g.target)} (${Math.floor(q*100)}%)</small></span></div><div class="pills"><button type="button" class="pill" data-goal="${g.id}" data-do="put">Add money</button><button type="button" class="pill" data-goal="${g.id}" data-do="${g.saved?"take":"del"}">${g.saved?"Take out":"Delete"}</button></div></div>`}).join("")||"<small>No goals yet. Create one, for example school fees or a new phone.</small>"}<button type="button" class="btn" data-newgoal>New savings goal</button>`);
@@ -381,13 +387,15 @@ let lookTimer;
 function lookup(){
  const input=$("#to"),v=input.value.trim();clearTimeout(lookTimer);$("#who").textContent="";
  if(!isPhone(v)||v===me.phone)return;
+ const net=netOf(v);$("#who").innerHTML=netLine(net,net);
  lookTimer=setTimeout(async()=>{const r=await act("lookup",{to:v});
-  if(input.isConnected&&input.value.trim()===v&&!r.error){$("#who").textContent=r.name?"SL Pay user: "+r.name:"No SL Pay account has this number";input.dataset.name=r.name||""}},350);
+  if(input.isConnected&&input.value.trim()===v&&!r.error){$("#who").innerHTML=netLine(net,(net?net+" · ":"")+(r.name?"SL Pay user: "+r.name:"No SL Pay account has this number"));input.dataset.name=r.name||""}},350);
 }
 function requestPage(){
  const p=page("Request money",`<form class="col" novalidate><div>${field("to","Phone number of the person",`inputmode="numeric" maxlength="9" placeholder="e.g. 076000000"`)}<small id="who" aria-live="polite"></small></div>
-  ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}${field("note","Note (optional)",`maxlength="40" placeholder="e.g. Lunch"`)}${ERR}<button class="btn">Send request</button></form>`);
+  ${contactsBtn()}${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}${field("note","Note (optional)",`maxlength="40" placeholder="e.g. Lunch"`)}${ERR}<button class="btn">Send request</button></form>`);
  p.oninput=e=>{if(e.target.id==="to")lookup()};
+ p.addEventListener("click",e=>{if(e.target.closest("[data-contacts]"))pickContacts($("#to"))});
  p.onsubmit=e=>{e.preventDefault();working(e.target,async()=>{const to=$("#to").value.trim(),amt=cents($("#amt").value);
   if(!isPhone(to)||to===me.phone)return fail("Enter another person's 9-digit number.");
   if(amt<100||amt>500000)return fail("Ask for NLe 1 to NLe 5,000.");
@@ -500,12 +508,18 @@ function pay(kind,prefill="",choice){
  const p=page(c.title,`<form class="col" novalidate>
   ${c.opts?`<div class="pills">${c.opts.map(o=>`<button type="button" class="pill ${o===opt?"on":""}" data-opt="${o}">${provider(o)}${o}</button>`).join("")}</div>`:""}
   <div>${field("to",c.to,`inputmode="numeric" placeholder="e.g. ${c.ph}" value="${esc(prefill)}"`)}<small id="who" aria-live="polite"></small></div>
+  ${kind==="send"?contactsBtn():""}
   ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
   <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
   <div><small>Available: ${le(me.bal)}</small>${ERR}</div><button class="btn">Continue</button></form>`);
  if(kind==="send"){p.oninput=e=>{if(e.target.id==="to")lookup()};lookup()}
+ if(kind==="air"||kind==="data"){const sync=()=>{const v=$("#to").value.trim(),n=netOf(v);
+  $("#who").innerHTML=netLine(n,n?n+" number":isPhone(v)?"Network not recognised. Choose it above.":"");
+  if(n&&c.opts.includes(n)){opt=n;p.querySelectorAll("[data-opt]").forEach(x=>x.classList.toggle("on",x.dataset.opt===n))}};
+  p.oninput=e=>{if(e.target.id==="to")sync()};sync()}
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if("back"in d)back();
+  if("contacts"in d)pickContacts($("#to"));
   if(d.opt){opt=d.opt;p.querySelectorAll("[data-opt]").forEach(x=>x.classList.toggle("on",x===b))}
   if(d.v)$("#amt").value=d.v};
  p.onsubmit=e=>{
@@ -541,6 +555,34 @@ function complete(title,amt,old){
  },900);
 }
 
+/* ---------- contacts, invites, shared receipts ---------- */
+const CAN_PICK=!!(navigator.contacts&&navigator.contacts.select);
+const SITE="https://baklash14-creator.github.io/Sl-pay/";
+const INVITE="Join me on SL Pay, a mobile money wallet made in Sierra Leone: "+SITE;
+const normPhone=t=>{let d=String(t).replace(/\D/g,"");if(d.startsWith("00232"))d=d.slice(5);else if(d.startsWith("232"))d=d.slice(3);if(d.length===8)d="0"+d;return isPhone(d)?d:""};
+const contactsBtn=()=>CAN_PICK?`<button type="button" class="btn alt" data-contacts>Choose from contacts</button>`:"";
+function shareText(text){
+ if(navigator.share)return navigator.share({text}).catch(()=>{});
+ window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener");
+}
+async function pickContacts(input){
+ let list;try{list=await navigator.contacts.select(["name","tel"],{multiple:true})}catch(e){return}
+ const seen=new Set(),rows=[];
+ for(const c of list)for(const t of c.tel||[]){const ph=normPhone(t);if(ph&&ph!==me.phone&&!seen.has(ph)){seen.add(ph);rows.push({ph,name:(c.name&&c.name[0])||ph})}}
+ if(!rows.length)return toast("No Sierra Leone numbers found in those contacts.");
+ const tk=await token();if(!tk)return;
+ const r=await post("/rest/v1/rpc/slp_contacts",{p_phones:rows.slice(0,50).map(x=>x.ph)},tk);
+ if(r.error)return toast(r.error);
+ const on=new Map((r.found||[]).map(x=>[x.phone,x.name]));
+ rows.sort((a,b)=>(on.has(b.ph)-on.has(a.ph))||a.name.localeCompare(b.name));
+ const row=x=>{const u=on.has(x.ph);
+  return `<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(x.name)}</b><br>${netLine(netOf(x.ph),x.ph+(u?" · on SL Pay":""))}</span><button type="button" class="pill ${u?"on":""}" ${u?"data-pick":"data-invite"}="${x.ph}">${u?"Select":"Invite"}</button></div></div>`};
+ sheet(`<div class="top"><h2 style="flex:1">Contacts</h2></div>${rows.map(row).join("")}<button class="btn alt" style="margin-top:12px" id="cclose">Close</button>`);
+ $("#cclose").onclick=closeSheet;
+ $("#sheet").querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{closeSheet();input.value=b.dataset.pick;input.dispatchEvent(new Event("input",{bubbles:true}))});
+ $("#sheet").querySelectorAll("[data-invite]").forEach(b=>b.onclick=()=>{location.href="sms:"+b.dataset.invite+"?&body="+encodeURIComponent(INVITE)});
+}
+
 /* ---------- QR pay ---------- */
 function qrSvg(text){
  const q=new QRLib.QRCode(-1,QRLib.level.M);q.addData(text);q.make();
@@ -568,18 +610,16 @@ function qrPage(){
 }
 
 /* ---------- deposit from a mobile money number (Monime) ---------- */
-const NETS={Orange:["072","073","075","076","078","079"],Africell:["030","033","077","088","099"]};
-const netOf=n=>Object.keys(NETS).find(k=>NETS[k].includes(n.slice(0,3)))||"";
-function showNet(){const v=$("#dphone").value.trim(),k=v.length>=3?netOf(v):"";$("#net").textContent=k?(k==="Orange"?"Orange Money":"Afrimoney (Africell)")+" number":""}
 function depositPage(){
  const p=page("Add money",`<form class="col" novalidate>
-  ${field("dphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}<small id="net" aria-live="polite"></small>
+  <div>${field("dphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}<small id="dnet" aria-live="polite"></small></div>
   ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
   <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
   ${ERR}<button class="btn">Get payment code</button></form>
   <small>Payments are processed by Monime.</small>`);
  p.dataset.name="deposit";
- p.oninput=e=>{if(e.target.id==="dphone")showNet()};showNet();
+ const dsync=()=>{const v=$("#dphone").value.trim(),n=netOf(v);$("#dnet").innerHTML=netLine(n,n?n+" number":isPhone(v)?"Network not recognised":"")};
+ p.oninput=e=>{if(e.target.id==="dphone")dsync()};dsync();
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if("back"in d)back();if(d.v)$("#amt").value=d.v};
  p.onsubmit=e=>{e.preventDefault();working(e.target,async()=>{
@@ -621,7 +661,7 @@ function withdrawPage(){
  let net=NETWORKS[0][1];
  const p=page("Withdraw",`<form class="col" novalidate>
   <div class="pills">${NETWORKS.map(([n,id],i)=>`<button type="button" class="pill ${i?"":"on"}" data-net="${id}">${provider(n)}${n}</button>`).join("")}</div>
-  ${field("wphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}
+  <div>${field("wphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}<small id="wnet" aria-live="polite"></small></div>
   ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
   <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
   <div><small>Available: ${le(me.bal)}. Fee: ${WITHDRAW_FEE*100}%</small>${ERR}</div><button class="btn">Continue</button></form>`);
@@ -629,6 +669,10 @@ function withdrawPage(){
   if("back"in d)back();
   if(d.net){net=d.net;p.querySelectorAll("[data-net]").forEach(x=>x.classList.toggle("on",x===b))}
   if(d.v)$("#amt").value=d.v};
+ const wsync=()=>{const v=$("#wphone").value.trim(),n=netOf(v),hit=NETWORKS.find(x=>x[0]===n);
+  $("#wnet").innerHTML=netLine(n,n?n+" number":isPhone(v)?"Network not recognised. Choose it above.":"");
+  if(hit){net=hit[1];p.querySelectorAll("[data-net]").forEach(x=>x.classList.toggle("on",x.dataset.net===hit[1]))}};
+ p.oninput=e=>{if(e.target.id==="wphone")wsync()};wsync();
  p.onsubmit=e=>{e.preventDefault();
   const phone=$("#wphone").value.trim(),amt=cents($("#amt").value),fee=Math.round(amt*WITHDRAW_FEE);
   if(me.frozen)return fail("Your account is frozen.");
@@ -711,6 +755,7 @@ $("#app").addEventListener("click",e=>{
  if(d.noReq){b.disabled=true;act("request_decline",{id:d.noReq}).then(r=>{if(r.error)toast(r.error);if(me)render(false)})}
  if("help"in d)helpPage();
  if("tier"in d)tierPage();
+ if("invitefriends"in d)shareText(INVITE);
  if("forgotpin"in d)forgotPin();
  if("admin"in d)adminPage();
  if(d.legal)legalPage(d.legal);
