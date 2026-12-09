@@ -71,7 +71,7 @@ const when=t=>new Date(t).toLocaleString("en-GB",{day:"numeric",month:"short",ho
 const cents=raw=>/^\d+(\.\d{1,2})?$/.test(raw.trim())?Math.round(Number(raw)*100):0;
 const isPhone=p=>/^0\d{8}$/.test(p);
 /* network from the first two digits after the 0 (Qcell numbers are not detected) */
-const NET_PREFIX={Orange:["72","73","74","75","76","78","79"],Africell:["30","33","77","88","99"]};
+const NET_PREFIX={Orange:["72","73","74","75","76","78","79"],Africell:["30","33","77","80","88","90","99"],Qcell:["31","32","34"]};
 /* network line with its logo; text is escaped because it can hold a user name */
 const netLine=(n,t)=>n?`<span class="netline">${provider(n)}<span>${esc(t)}</span></span>`:esc(t||"");
 const netOf=v=>isPhone(v)?(Object.keys(NET_PREFIX).find(n=>NET_PREFIX[n].includes(v.slice(1,3)))||""):"";
@@ -389,7 +389,8 @@ function lookup(){
  if(!isPhone(v)||v===me.phone)return;
  const net=netOf(v);$("#who").innerHTML=netLine(net,net);
  lookTimer=setTimeout(async()=>{const r=await act("lookup",{to:v});
-  if(input.isConnected&&input.value.trim()===v&&!r.error){$("#who").innerHTML=netLine(net,(net?net+" · ":"")+(r.name?"SL Pay user: "+r.name:"No SL Pay account has this number"));input.dataset.name=r.name||""}},350);
+  if(input.isConnected&&input.value.trim()===v&&r.error){$("#who").innerHTML=netLine(net,(net?net+" · ":"")+"Could not check the name. Try again.")}
+  else if(input.isConnected&&input.value.trim()===v){$("#who").innerHTML=netLine(net,(net?net+" · ":"")+(r.name?"SL Pay user: "+r.name:"No SL Pay account has this number"));input.dataset.name=r.name||""}},350);
 }
 function requestPage(){
  const p=page("Request money",`<form class="col" novalidate><div>${field("to","Phone number of the person",`inputmode="numeric" maxlength="9" placeholder="e.g. 076000000"`)}<small id="who" aria-live="polite"></small></div>

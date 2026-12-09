@@ -103,7 +103,7 @@ async function monime(path: string, body?: unknown, key?: string) {
 // Orange Money = m17, Afrimoney (Africell) = m18, from the first 3 digits. Unknown prefixes are not restricted.
 const NETS: Record<string, [string, string[]]> = {
   m17: ["Orange Money", ["072", "073", "075", "076", "078", "079"]],
-  m18: ["Afrimoney", ["030", "033", "077", "088", "099"]],
+  m18: ["Afrimoney", ["030", "033", "077", "080", "088", "090", "099"]],
 };
 const netOf = (phone: string) => Object.entries(NETS).find(([, [, p]]) => p.includes(phone.slice(0, 3)));
 
