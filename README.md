@@ -44,5 +44,6 @@ Log in again and open Settings → Admin dashboard.
 Company names and logos belong to their owners. Ask them for permission to use the logos, or remove them.
 
 ## Contacts
-"Choose from contacts" on Send and Request money uses the phone's contact picker, which only Android Chrome supports.
-It sends the picked numbers (at most 50) to the database function `slp_contacts` (migration 06) and gets back which ones have an SL Pay account.
+The Contacts button on Send and Request money opens a list saved on this phone (per account). Add people by hand on any phone,
+or import from the phone's contact picker where the browser supports it (Android Chrome only).
+Saved numbers (at most 50 at a time) go to the database function `slp_contacts` (migration 06), which returns which ones have an SL Pay account.

@@ -560,27 +560,45 @@ const CAN_PICK=!!(navigator.contacts&&navigator.contacts.select);
 const SITE="https://baklash14-creator.github.io/Sl-pay/";
 const INVITE="Join me on SL Pay, a mobile money wallet made in Sierra Leone: "+SITE;
 const normPhone=t=>{let d=String(t).replace(/\D/g,"");if(d.startsWith("00232"))d=d.slice(5);else if(d.startsWith("232"))d=d.slice(3);if(d.length===8)d="0"+d;return isPhone(d)?d:""};
-const contactsBtn=()=>CAN_PICK?`<button type="button" class="btn alt" data-contacts>Choose from contacts</button>`:"";
+const contactsBtn=()=>`<button type="button" class="btn alt" data-contacts>Contacts</button>`;
 function shareText(text){
  if(navigator.share)return navigator.share({text}).catch(()=>{});
  window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener");
 }
+/* saved on this phone only, per account */
+const myContacts=()=>((db.contacts||={})[me.phone]||=[]);
 async function pickContacts(input){
- let list;try{list=await navigator.contacts.select(["name","tel"],{multiple:true})}catch(e){return}
- const seen=new Set(),rows=[];
- for(const c of list)for(const t of c.tel||[]){const ph=normPhone(t);if(ph&&ph!==me.phone&&!seen.has(ph)){seen.add(ph);rows.push({ph,name:(c.name&&c.name[0])||ph})}}
- if(!rows.length)return toast("No Sierra Leone numbers found in those contacts.");
- const tk=await token();if(!tk)return;
- const r=await post("/rest/v1/rpc/slp_contacts",{p_phones:rows.slice(0,50).map(x=>x.ph)},tk);
- if(r.error)return toast(r.error);
- const on=new Map((r.found||[]).map(x=>[x.phone,x.name]));
- rows.sort((a,b)=>(on.has(b.ph)-on.has(a.ph))||a.name.localeCompare(b.name));
+ const list=myContacts().slice();let on=new Map();
+ if(list.length){
+  const tk=await token();if(!tk)return;
+  const r=await post("/rest/v1/rpc/slp_contacts",{p_phones:list.slice(0,50).map(x=>x.ph)},tk);
+  if(!r.error)on=new Map((r.found||[]).map(x=>[x.phone,x.name]));
+ }
+ list.sort((a,b)=>(on.has(b.ph)-on.has(a.ph))||a.name.localeCompare(b.name));
  const row=x=>{const u=on.has(x.ph);
-  return `<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(x.name)}</b><br>${netLine(netOf(x.ph),x.ph+(u?" · on SL Pay":""))}</span><button type="button" class="pill ${u?"on":""}" ${u?"data-pick":"data-invite"}="${x.ph}">${u?"Select":"Invite"}</button></div></div>`};
- sheet(`<div class="top"><h2 style="flex:1">Contacts</h2></div>${rows.map(row).join("")}<button class="btn alt" style="margin-top:12px" id="cclose">Close</button>`);
+  return `<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(x.name)}</b><br>${netLine(netOf(x.ph),x.ph+(u?" · on SL Pay":""))}</span><button type="button" class="pill ${u?"on":""}" ${u?"data-pick":"data-invite"}="${x.ph}">${u?"Select":"Invite"}</button><button type="button" class="pill" data-del="${x.ph}" aria-label="Remove ${esc(x.name)}">✕</button></div></div>`};
+ sheet(`<div class="top"><h2 style="flex:1">Contacts</h2></div>${list.map(row).join("")||"<small>No contacts yet. Add one below.</small>"}<button class="btn" style="margin-top:12px" id="cadd">Add contact</button>${CAN_PICK?`<button class="btn alt" style="margin-top:10px" id="cimp">Import from phone</button>`:""}<button class="btn alt" style="margin-top:10px" id="cclose">Close</button>`);
+ const sh=$("#sheet");
  $("#cclose").onclick=closeSheet;
- $("#sheet").querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{closeSheet();input.value=b.dataset.pick;input.dispatchEvent(new Event("input",{bubbles:true}))});
- $("#sheet").querySelectorAll("[data-invite]").forEach(b=>b.onclick=()=>{location.href="sms:"+b.dataset.invite+"?&body="+encodeURIComponent(INVITE)});
+ $("#cadd").onclick=()=>addContactSheet(input);
+ if(CAN_PICK)$("#cimp").onclick=async()=>{
+  let picked;try{picked=await navigator.contacts.select(["name","tel"],{multiple:true})}catch(e){return}
+  const l=myContacts();let n=0;
+  for(const c of picked)for(const t of c.tel||[]){const ph=normPhone(t);if(ph&&ph!==me.phone&&l.length<200&&!l.some(x=>x.ph===ph)){l.push({name:(c.name&&c.name[0])||ph,ph});n++}}
+  save();if(!n)toast("No new Sierra Leone numbers found.");pickContacts(input)};
+ sh.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{closeSheet();input.value=b.dataset.pick;input.dispatchEvent(new Event("input",{bubbles:true}))});
+ sh.querySelectorAll("[data-invite]").forEach(b=>b.onclick=()=>{location.href="sms:"+b.dataset.invite+"?&body="+encodeURIComponent(INVITE)});
+ sh.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const l=myContacts(),i=l.findIndex(x=>x.ph===b.dataset.del);if(i>=0)l.splice(i,1);save();pickContacts(input)});
+}
+function addContactSheet(input){
+ sheet(`<div class="top"><h2 style="flex:1">Add contact</h2></div><form class="col" novalidate>${field("ctname","Name",`maxlength="30" autocomplete="off"`)}${field("ctphone","Phone number",`inputmode="numeric" maxlength="9" placeholder="e.g. 076000000"`)}<button class="btn">Save</button><button type="button" class="btn alt" id="cback">Back</button></form>`);
+ $("#cback").onclick=()=>pickContacts(input);
+ $("#sheet form").onsubmit=e=>{e.preventDefault();
+  const name=$("#ctname").value.trim(),ph=normPhone($("#ctphone").value);
+  if(!name)return toast("Enter a name.");
+  if(!ph||ph===me.phone)return toast("Enter another person's 9-digit number.");
+  const l=myContacts(),i=l.findIndex(x=>x.ph===ph);if(i>=0)l[i].name=name;else l.push({name,ph});
+  save();pickContacts(input)};
 }
 
 /* ---------- QR pay ---------- */
