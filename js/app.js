@@ -70,6 +70,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const when=t=>new Date(t).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 const cents=raw=>/^\d+(\.\d{1,2})?$/.test(raw.trim())?Math.round(Number(raw)*100):0;
 const isPhone=p=>/^0\d{8}$/.test(p);
+/* network from the first two digits after the 0 (Qcell numbers are not detected) */
+const NET_PREFIX={Orange:["72","73","74","75","76","78","79"],Africell:["30","77","88"]};
+const netOf=v=>isPhone(v)?(Object.keys(NET_PREFIX).find(n=>NET_PREFIX[n].includes(v.slice(1,3)))||""):"";
 const isMail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
 const isIn=t=>t.kind==="in"||t.kind==="add";
 const WITHDRAW_FEE=.02,NETWORKS=[["Orange","m17"],["Africell","m18"]];
@@ -381,8 +384,9 @@ let lookTimer;
 function lookup(){
  const input=$("#to"),v=input.value.trim();clearTimeout(lookTimer);$("#who").textContent="";
  if(!isPhone(v)||v===me.phone)return;
+ const net=netOf(v);$("#who").textContent=net;
  lookTimer=setTimeout(async()=>{const r=await act("lookup",{to:v});
-  if(input.isConnected&&input.value.trim()===v&&!r.error){$("#who").textContent=r.name?"SL Pay user: "+r.name:"No SL Pay account has this number";input.dataset.name=r.name||""}},350);
+  if(input.isConnected&&input.value.trim()===v&&!r.error){$("#who").textContent=(net?net+" · ":"")+(r.name?"SL Pay user: "+r.name:"No SL Pay account has this number");input.dataset.name=r.name||""}},350);
 }
 function requestPage(){
  const p=page("Request money",`<form class="col" novalidate><div>${field("to","Phone number of the person",`inputmode="numeric" maxlength="9" placeholder="e.g. 076000000"`)}<small id="who" aria-live="polite"></small></div>
@@ -504,6 +508,10 @@ function pay(kind,prefill="",choice){
   <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
   <div><small>Available: ${le(me.bal)}</small>${ERR}</div><button class="btn">Continue</button></form>`);
  if(kind==="send"){p.oninput=e=>{if(e.target.id==="to")lookup()};lookup()}
+ if(kind==="air"||kind==="data"){const sync=()=>{const v=$("#to").value.trim(),n=netOf(v);
+  $("#who").textContent=n?n+" number":isPhone(v)?"Network not recognised. Choose it above.":"";
+  if(n&&c.opts.includes(n)){opt=n;p.querySelectorAll("[data-opt]").forEach(x=>x.classList.toggle("on",x.dataset.opt===n))}};
+  p.oninput=e=>{if(e.target.id==="to")sync()};sync()}
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if("back"in d)back();
   if(d.opt){opt=d.opt;p.querySelectorAll("[data-opt]").forEach(x=>x.classList.toggle("on",x===b))}
@@ -570,12 +578,14 @@ function qrPage(){
 /* ---------- deposit from a mobile money number (Monime) ---------- */
 function depositPage(){
  const p=page("Add money",`<form class="col" novalidate>
-  ${field("dphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}
+  <div>${field("dphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}<small id="dnet" aria-live="polite"></small></div>
   ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
   <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
   ${ERR}<button class="btn">Get payment code</button></form>
   <small>Payments are processed by Monime.</small>`);
  p.dataset.name="deposit";
+ const dsync=()=>{const v=$("#dphone").value.trim(),n=netOf(v);$("#dnet").textContent=n?n+" number":isPhone(v)?"Network not recognised":""};
+ p.oninput=e=>{if(e.target.id==="dphone")dsync()};dsync();
  p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if("back"in d)back();if(d.v)$("#amt").value=d.v};
  p.onsubmit=e=>{e.preventDefault();working(e.target,async()=>{
@@ -617,7 +627,7 @@ function withdrawPage(){
  let net=NETWORKS[0][1];
  const p=page("Withdraw",`<form class="col" novalidate>
   <div class="pills">${NETWORKS.map(([n,id],i)=>`<button type="button" class="pill ${i?"":"on"}" data-net="${id}">${provider(n)}${n}</button>`).join("")}</div>
-  ${field("wphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}
+  <div>${field("wphone","Mobile money number",`inputmode="numeric" maxlength="9" value="${esc(me.phone)}"`)}<small id="wnet" aria-live="polite"></small></div>
   ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
   <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
   <div><small>Available: ${le(me.bal)}. Fee: ${WITHDRAW_FEE*100}%</small>${ERR}</div><button class="btn">Continue</button></form>`);
@@ -625,6 +635,10 @@ function withdrawPage(){
   if("back"in d)back();
   if(d.net){net=d.net;p.querySelectorAll("[data-net]").forEach(x=>x.classList.toggle("on",x===b))}
   if(d.v)$("#amt").value=d.v};
+ const wsync=()=>{const v=$("#wphone").value.trim(),n=netOf(v),hit=NETWORKS.find(x=>x[0]===n);
+  $("#wnet").textContent=n?n+" number":isPhone(v)?"Network not recognised. Choose it above.":"";
+  if(hit){net=hit[1];p.querySelectorAll("[data-net]").forEach(x=>x.classList.toggle("on",x.dataset.net===hit[1]))}};
+ p.oninput=e=>{if(e.target.id==="wphone")wsync()};wsync();
  p.onsubmit=e=>{e.preventDefault();
   const phone=$("#wphone").value.trim(),amt=cents($("#amt").value),fee=Math.round(amt*WITHDRAW_FEE);
   if(me.frozen)return fail("Your account is frozen.");
