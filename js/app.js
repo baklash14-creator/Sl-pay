@@ -718,7 +718,7 @@ function withdrawPage(other=false){
    <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
   $("#cancel").onclick=closeSheet;
   $("#ok").onclick=()=>askPin("Enter your PIN","Approve "+le(amt+fee),async pin=>{
-   const old=me.bal,r=await server({action:"withdraw_start",phone,provider:net,amount:amt,pin},true);
+   const old=me.bal,r=await server({action:"withdraw_start",phone,provider:net,amount:amt,pin,send:other},true);
    if(r.signout){closePin();expire();return}
    if(r.error)return r.error;
    await act("state");closePin();complete((other?"Sent to "+(wname||phone):"Withdrawal to "+phone),amt,old);
