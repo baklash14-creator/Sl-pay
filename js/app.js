@@ -8,7 +8,7 @@ const providerOf=t=>["air","data","bill"].includes(t.kind)?Object.keys(LOGOS).fi
 const T={data:{title:"Buy data",to:"Phone number",ph:"076000000",fee:0,opts:["Orange","Africell","Qcell"]},
  send:{title:"Send money",to:"Receiver's phone number",ph:"076000000",fee:.01},
  air:{title:"Buy airtime",to:"Phone number",ph:"076000000",fee:0,opts:["Orange","Africell","Qcell"]},
- bill:{title:"Pay bill",to:"Meter or account number",ph:"04123456789",fee:0,opts:["EDSA","Water","DSTV","School fees","GovPay","Ticket"]},
+ bill:{title:"Pay bill",to:"Meter or account number",ph:"04123456789",fee:0,opts:["EDSA","Water","DSTV","GovPay","Ticket"]},
  shop:{title:"Pay merchant",to:"Merchant code (6 digits)",ph:"654321",fee:0},
  };
 
@@ -225,6 +225,7 @@ function enter(m){
  back();render();countTo(0);
  const n=me.notes.find(n=>!n.read);if(n)setTimeout(()=>toast(n.msg),700);
  checkDeposits();
+ openPendingPay();
 }
 function logout(){const t=session?.access_token;if(t)post("/auth/v1/logout?scope=local",{},t);setSession(null);me=null;closeSheet();back();login()}
 const forms={
@@ -294,7 +295,7 @@ const avatar=()=>me.photo?`<img class="avatar" src="${me.photo}" alt="">`:`<span
 const header=()=>{const unread=me.notes.filter(n=>!n.read).length;return `<div class="top"><button data-tab="4" aria-label="Settings">${avatar()}</button><div style="flex:1;min-width:0"><b class="brandline">${EMBLEM}SL Pay</b></div>
  <button class="back bell" data-help aria-label="Help">${icon(I.help)}</button><button class="back bell ${unread?"ringing":""}" data-notes aria-label="Notifications, ${unread} new">${icon(I.bell)}${unread?`<b>${unread}</b>`:""}</button></div>`};
 const tile=([k,label,data],cls="svct")=>`<button class="${cls}" ${data}><span class="bub ${LOGOS[label]?"logoic":""}">${LOGOS[label]?`<img src="${LOGOS[label]}" alt="">`:icon(I[k])}</span><span>${label}</span></button>`;
-const QUICK=[["air","Airtime",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["group","Osusu",'data-osusu'],["ticket","Ticketing",'data-bill="Ticket"'],["school","Education",'data-bill="School fees"'],["tv","DSTV",'data-bill="DSTV"'],["grid","See all",'data-tab="1"']];
+const QUICK=[["air","Airtime",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["group","Osusu",'data-osusu'],["ticket","Ticketing",'data-bill="Ticket"'],["school","Education",'data-schoolpay'],["tv","DSTV",'data-bill="DSTV"'],["grid","See all",'data-tab="1"']];
 function homeView(){
  const t=totals();
  return `${header()}
@@ -320,7 +321,7 @@ function servicesView(){
  <div class="four">${[["send","Send money",'data-go="send"'],["in","Request money",'data-request'],["qr","My QR code",'data-qr'],["scan","Scan to pay",'data-qr']].map(x=>tile(x)).join("")}</div>
  <div class="two">${big(["send","Pay merchant",'data-go="shop"'])}${big(["cash","Withdraw",'data-go="cash"'])}${big(["add","Add money",'data-go="add"'])}</div>
  <h3>Bill payments</h3>
- <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-bill="School fees"'],["ticket","Tickets",'data-bill="Ticket"']].map(x=>tile(x)).join("")}</div>`;
+ <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-schoolpay'],["ticket","Tickets",'data-bill="Ticket"']].map(x=>tile(x)).join("")}</div>`;
 }
 function analyticsView(){
  const by={};me.tx.forEach(t=>{if(!isIn(t))by[t.kind]=(by[t.kind]||0)+t.amt+t.fee});
@@ -340,7 +341,7 @@ function settingsView(){
  return `${header()}<h2>Settings</h2>
  <div class="card" style="flex-direction:row;align-items:center"><label for="photo" class="photo">${avatar()}<small>Change</small></label><input type="file" id="photo" accept="image/*" hidden><span style="min-width:0"><b>${esc(me.name)}</b><br><small>+232 ${me.phone.slice(1)}${me.alias?" · @"+esc(me.alias):""}</small></span></div>
  <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("user","Invite friends","data-invitefriends")}${setRow("lock","Update PIN code",'data-change="pin"')}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
- <small class="grp">General</small><div class="list">${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
+ <small class="grp">General</small><div class="list">${setRow("school","School payments","data-school")}${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
  <div class="list">${setRow("out","Log out","data-logout")}</div>`;
 }
 const VIEWS=[homeView,servicesView,null,analyticsView,settingsView];
@@ -733,6 +734,115 @@ async function checkWithdrawals(){
  return done;
 }
 
+/* ---------- school fees ---------- */
+const API_BASE=CONFIG.url+"/functions/v1/school-api/v1";
+const DOCS="https://github.com/baklash14-creator/sl-pay/blob/main/docs/school-api.md";
+const copyText=async t=>{try{await navigator.clipboard.writeText(t);toast("Copied")}catch(e){toast("Press and hold the text to copy it")}};
+/* a school fee link (…#pay=CODE) is kept until the person is signed in, then opens the payment */
+let pendingPay=(/^#pay=([A-Za-z0-9]{8})$/.exec(location.hash)||[])[1]?.toUpperCase()||"";
+if(pendingPay)try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+const openPendingPay=()=>{if(pendingPay&&me){const c=pendingPay;pendingPay="";setTimeout(()=>schoolPayPage(c),900)}};
+
+/* parent: type the code the school gave you, check who and what it is for, pay with your PIN */
+function schoolPayPage(prefill=""){
+ const p=page("Pay school fees",`<form class="col" novalidate>
+  <small>Type the code from the school. It has 8 letters and numbers.</small>
+  ${field("scode","Fee code",`maxlength="8" autocapitalize="characters" placeholder="e.g. K7M2QX9P" value="${esc(prefill)}"`)}
+  <div id="sinfo" aria-live="polite"></div>${ERR}<button class="btn" id="snext" disabled>Continue</button></form>`);
+ let inv=null,seq=0;
+ const look=async()=>{
+  const code=$("#scode").value.trim().toUpperCase();inv=null;$("#snext").disabled=true;
+  if(!/^[A-Z0-9]{8}$/.test(code)){$("#sinfo").innerHTML="";return}
+  const n=++seq,r=await server({action:"school_lookup",code},true);
+  if(n!==seq||!$("#sinfo"))return;
+  if(r.signout)return expire();
+  if(r.error){$("#sinfo").innerHTML=`<div class="err">${esc(r.error)}</div>`;return}
+  inv=r.invoice;
+  $("#sinfo").innerHTML=`<div class="card">${kv("School",inv.school)}${kv("Student",inv.student_name)}${inv.description?kv("For",inv.description):""}${kv("Amount",le(inv.amount))}${inv.status==="pending"?"":kv("Status",inv.status==="paid"?"Already paid":"Cancelled by the school")}</div>`;
+  $("#snext").disabled=inv.status!=="pending";
+ };
+ p.oninput=e=>{if(e.target.id==="scode"){e.target.value=e.target.value.toUpperCase();look()}};
+ if(prefill)look();
+ p.onsubmit=e=>{e.preventDefault();
+  if(!inv||inv.status!=="pending")return fail("Enter a valid fee code.");
+  if(me.frozen)return fail("Your account is frozen.");
+  if(inv.amount>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Confirm your email in Settings.");
+  if(inv.amount>me.bal)return fail("Not enough balance. Add money first.");
+  document.activeElement.blur();
+  sheet(`<h2>Confirm</h2>${kv("School",inv.school)}${kv("Student",inv.student_name)}${kv("Amount",le(inv.amount))}${kv("Fee",le(0))}${kv("Total",le(inv.amount))}
+   <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
+  $("#cancel").onclick=closeSheet;
+  $("#ok").onclick=()=>askPin("Enter your PIN","Approve "+le(inv.amount),async pin=>{
+   const old=me.bal,r=await server({action:"school_pay",code:inv.code,pin},true);
+   if(r.signout){closePin();expire();return}
+   if(r.error)return r.error;
+   await act("state");closePin();complete(r.title,r.amount,old);
+  },true);
+ };
+}
+
+/* school owner: register the school, make API keys, set the webhook, watch fee requests come in */
+async function schoolPage(fresh){
+ if(!fresh)page("School payments",`<small>Loading…</small>`);
+ const r=await server({action:"school_state"},true);
+ if(r.signout)return expire();
+ if(r.error)return toast(r.error);
+ if(!me)return;
+ const s=r.school;
+ if(!s){
+  const p=page("School payments",`<form class="col" novalidate><p>Collect school fees through SL Pay. Register your school, get an API key, and your school's system can ask parents to pay by code. The money lands in your wallet.</p>
+   ${field("sname","School name",`maxlength="60" placeholder="e.g. Bakarr Memorial School"`)}<small>You need a confirmed email (Tier 2) to register a school.</small>${ERR}<button class="btn">Register school</button></form>`);
+  p.onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector(".btn");b.disabled=true;
+   const r=await server({action:"school_create",name:$("#sname").value.trim()},true);
+   if(r.signout)return expire();
+   if(r.error){b.disabled=false;return fail(r.error)}
+   schoolPage(true)};
+  return;
+ }
+ const st=r.stats,stat=(l,v)=>`<div class="card"><small>${l}</small><div class="amt">${v}</div></div>`;
+ const p=page("School payments",`<div class="card"><b>${esc(s.name)}</b><small>Fees paid by parents go into your wallet.</small></div>
+  <div class="stats">${stat("Fees received",le(+st.paid_total))}${stat("Paid",st.paid_count)}${stat("Waiting",st.pending_count)}</div>
+  <h3>API keys</h3>
+  ${r.keys.map(k=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(k.label)}</b><br><small>slp_live_…${esc(k.hint)} · ${k.last_used_at?"used "+when(k.last_used_at):"never used"}</small></span><button type="button" class="pill" data-revoke="${k.id}">Revoke</button></div></div>`).join("")||"<small>No keys yet. Make one and give it to whoever runs your school's fee system.</small>"}
+  <button type="button" class="btn alt" data-newkey>Create API key</button>
+  <h3>Payment alerts (webhook)</h3>
+  <small>We send each paid fee to this address, so your system can mark the student as paid.</small>
+  ${field("hook","Webhook address",`inputmode="url" placeholder="https://school.edu.sl/slpay-webhook" value="${esc(s.webhook_url||"")}"`)}
+  <div class="pills"><button type="button" class="pill" data-savehook>Save</button><button type="button" class="pill" data-copy="${esc(s.webhook_secret)}">Copy signing secret</button></div>${ERR}
+  <h3>Connect your system</h3>
+  <div class="card"><small>API address</small><b style="word-break:break-all">${esc(API_BASE)}</b><div class="pills"><button type="button" class="pill" data-copy="${esc(API_BASE)}">Copy</button><a class="pill" href="${DOCS}" target="_blank" rel="noopener">Read the guide</a></div></div>
+  <h3>Fee requests</h3>
+  ${r.invoices.map(i=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(i.student_name)}</b><br><small>${esc(i.student_id)} · code ${esc(i.code)}${i.description?" · "+esc(i.description):""}</small></span><span class="end"><span class="money">${le(i.amount)}</span><small class="${i.status==="paid"?"ok":""}">${i.status==="paid"?"Paid "+when(i.paid_at):i.status==="cancelled"?"Cancelled":"Waiting"}${i.status==="paid"&&i.webhook_ok===false?" · alert failed":""}</small></span></div></div>`).join("")||"<small>Nothing yet. Fee requests made by your system show here.</small>"}`);
+ p.onclick=async e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if("back"in d)return back();
+  if(d.copy)return copyText(d.copy);
+  if("savehook"in d){b.disabled=true;const r=await server({action:"school_webhook",url:$("#hook").value.trim()},true);b.disabled=false;
+   if(r.signout)return expire();if(r.error)return fail(r.error);toast($("#hook").value.trim()?"Webhook saved":"Webhook removed");return}
+  if("newkey"in d){
+   sheet(`<h2>New API key</h2><small>Name it after where it will be used, so you can revoke it later.</small>${field("klabel","Key name",`maxlength="30" placeholder="Fee system"`)}
+    <button class="btn" id="kgo" style="margin-top:16px">Continue</button><button class="btn alt" style="margin-top:10px" id="kno">Cancel</button>`);
+   $("#kno").onclick=closeSheet;
+   $("#kgo").onclick=()=>{const label=$("#klabel").value.trim();if(!label)return toast("Give the key a name");
+    askPin("Enter your PIN","Create the key “"+label+"”",async pin=>{
+     const r=await server({action:"school_key_new",label,pin},true);
+     if(r.signout){closePin();expire();return}
+     if(r.error)return r.error;
+     closePin();
+     sheet(`<h2>Your API key</h2><p><b>Copy it now.</b> For safety it is shown only this once. Anyone with this key can create fee requests for your school.</p>
+      <div class="card"><b style="word-break:break-all;user-select:all">${esc(r.key)}</b></div>
+      <button class="btn" id="kcopy" style="margin-top:16px">Copy key</button><button class="btn alt" style="margin-top:10px" id="kdone">I saved it</button>`);
+     $("#kcopy").onclick=()=>copyText(r.key);
+     $("#kdone").onclick=()=>{closeSheet();schoolPage(true)};
+    },true)};
+   return}
+  if(d.revoke)askPin("Enter your PIN","Revoke this key. Systems using it stop working.",async pin=>{
+   const r=await server({action:"school_key_revoke",id:d.revoke,pin},true);
+   if(r.signout){closePin();expire();return}
+   if(r.error)return r.error;
+   closePin();toast("Key revoked");schoolPage(true)},true);
+ };
+}
+
 /* ---------- savings ---------- */
 function newGoal(){
  const p=page("New goal",`<form class="col" novalidate>${field("gname","What are you saving for?",`maxlength="30" placeholder="e.g. School fees"`)}${field("gtarget","Target (NLe)",`inputmode="decimal"`)}${ERR}<button class="btn">Create goal</button></form>`);
@@ -790,6 +900,8 @@ $("#app").addEventListener("click",e=>{
  if("invitefriends"in d)shareText(INVITE);
  if("forgotpin"in d)forgotPin();
  if("admin"in d)adminPage();
+ if("school"in d)schoolPage();
+ if("schoolpay"in d)schoolPayPage();
  if(d.legal)legalPage(d.legal);
  if("delete"in d)deleteAccount();
  if("logout"in d)logout();
@@ -860,5 +972,5 @@ $("#contact").onsubmit=async e=>{
  if(!r.error)f.reset();
 };
 $("#app").addEventListener("click",e=>{if(e.target.closest("[data-site]"))showSite(true)});
-showSite(!matchMedia("(display-mode: standalone)").matches);
+showSite(!pendingPay&&!matchMedia("(display-mode: standalone)").matches);
 route();
