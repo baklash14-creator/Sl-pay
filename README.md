@@ -21,7 +21,7 @@ A mobile money wallet made in Sierra Leone. Money comes in and goes out through 
 - Screens for airtime, data, EDSA, water, DSTV, GovPay and ticket payments. These take the money from the wallet. Connecting each one to a real provider is still to do.
 
 **School fees**
-- A school registers in the app, creates API keys and receives fees straight into its wallet. See [School fees API](#school-fees-api) and [Terminal tool](#terminal-tool).
+- A school registers in the app, creates API keys and receives fees straight into its wallet. An in-app dashboard shows every API call, fees per student, webhook deliveries and email alerts, and has a test mode with test keys. See [School fees API](#school-fees-api) and [Terminal tool](#terminal-tool).
 
 **Admin and polish**
 - Admin dashboard (find and freeze accounts), dark mode, help assistant, invite friends, works offline once installed.
@@ -49,7 +49,7 @@ curl -X POST "$BASE/invoices" \
 | `POST /v1/invoices/{id}/cancel` | Cancel one that is not paid yet |
 | `GET /v1/requests` | Your recent API calls (the request log) |
 
-Amounts are whole cents of Leones: `150000` is NLe 1,500.00. Webhooks are signed with HMAC-SHA256. Full guide with the webhook check and error codes: [docs/school-api.md](docs/school-api.md).
+Amounts are whole cents of Leones: `150000` is NLe 1,500.00. Test keys (`slp_test_`) make test fee requests that move no money. Webhooks are signed with HMAC-SHA256. Full guide with the webhook check and error codes: [docs/school-api.md](docs/school-api.md).
 
 ## Terminal tool
 
@@ -91,7 +91,7 @@ config.js                  Supabase address and public key
 manifest.json, sw.js       installable app and offline cache
 cli/slpay.mjs              the terminal tool
 supabase/
-  migrations/              database, run in order 01 to 10
+  migrations/              database, run in order 01 to 11
   functions/auth/          sign-up, codes, Monime, school owner and parent actions
   functions/school-api/    the school API
 docs/

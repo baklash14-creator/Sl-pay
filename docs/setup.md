@@ -17,7 +17,7 @@ To try it on your own computer, run this in the repository folder and open http:
 
 ## 2. The database
 
-In the Supabase SQL editor, run the files in `supabase/migrations/` **in order, once each**: `01` to `10`.
+In the Supabase SQL editor, run the files in `supabase/migrations/` **in order, once each**: `01` to `11`.
 
 | Migration | Adds |
 |---|---|
@@ -30,6 +30,7 @@ In the Supabase SQL editor, run the files in `supabase/migrations/` **in order, 
 | `08` | Schools, API keys and fee requests |
 | `09` | The API request log |
 | `10` | Terminal login by browser approval |
+| `11` | API dashboard: test keys, webhook delivery log, email alerts, student totals |
 
 ## 3. The server functions
 
@@ -49,7 +50,7 @@ Set them under Supabase, Edge Functions, Secrets, or with the CLI:
 
 | Secret | Needed for |
 |---|---|
-| `BREVO_API_KEY` | Emailed codes. Optional `MAIL_FROM` picks the sender. |
+| `BREVO_API_KEY` | Emailed codes and school alert emails (both functions use it). Optional `MAIL_FROM` picks the sender. |
 | `MONIME_TOKEN`, `MONIME_SPACE_ID` | Mobile money deposits, withdrawals and sends |
 | `MONIME_ALLOW_LIVE` | Set to `yes` to allow a live Monime token (see below) |
 | `SLPAY_SITE` | Your website address with a trailing slash, for example `https://slpay.vercel.app/`. Used for school pay links and the terminal approval link |

@@ -20,6 +20,15 @@ Amounts are **whole cents of Leones (SLE)**. NLe 1,500.00 is `150000`. The small
 
 (`X-Api-Key: slp_live_...` also works.) Revoke a key in the app at any time and it stops working at once. Keys are stored only as a hash on our side.
 
+## Test mode (sandbox)
+
+Try everything without real money. In the app, **Settings, School payments, Sandbox**, create a **test key**. It starts with `slp_test_` and needs no PIN.
+
+* A test key works like a normal key, but it only sees its own **test** fee requests. Live and test never mix, and the same `reference` can exist in both.
+* Test fee requests have `"livemode": false` and no `pay_url`. A parent cannot pay a test code, and no money moves.
+* To see your integration react, press **Simulate payment** on a test fee request in the Sandbox tab. Your webhook is sent with `"livemode": false`.
+* A test key cannot read the request log (`GET /requests`).
+
 ## Create a fee request
 
 `POST /invoices`
@@ -52,6 +61,7 @@ Response `201`:
       "student_name": "Aminata Kamara",
       "amount": 150000,
       "currency": "SLE",
+      "livemode": true,
       "description": "Term 1 tuition",
       "reference": "TERM1-2027-STU-0042",
       "created_at": "2027-01-05T09:00:00Z",
@@ -72,7 +82,7 @@ Print the `code` on the fee slip, or send the `pay_url` by SMS or WhatsApp. The 
 
 ## Request log
 
-`GET /requests?limit=25&errors=1` returns the most recent calls made with your school's keys, newest first: time, method, path, result code, which key was used (by name, never the key itself) and a short note. `errors=1` keeps only failures. Entries are kept for 30 days. The terminal tool shows this with `node cli/slpay.mjs requests`.
+`GET /requests?limit=25&errors=1` (live keys only) returns the most recent calls made with your school's keys, newest first: time, method, path, result code, which key was used (by name, never the key itself) and a short note. `errors=1` keeps only failures. Entries are kept for 30 days. The terminal tool shows this with `node cli/slpay.mjs requests`.
 
 ## Webhook
 
@@ -80,11 +90,12 @@ Set the address in **Settings → School payments → Payment alerts**. It must 
 
     {
       "event": "invoice.paid",
+      "livemode": true,
       "data": { "id": "6f1c2b9e-...", "code": "K7M2QX9P", "status": "paid", "student_id": "STU-0042",
                 "student_name": "Aminata Kamara", "amount": 150000, "currency": "SLE",
                 "reference": "TERM1-2027-STU-0042", "paid_at": "2027-01-05T10:12:44Z" } }
 
-Answer with any `2xx` status within 5 seconds. We try twice. If both fail, the payment still stands and the app marks the alert as failed. **Use `GET /invoices/{id}` as the source of truth**, for example when your server was down.
+Answer with any `2xx` status within 5 seconds. We try twice. If both fail, the payment still stands and the app marks the alert as failed. Every attempt is listed under **Settings, School payments, Webhooks** with what went wrong, and you can press **Resend**. **Use `GET /invoices/{id}` as the source of truth**, for example when your server was down.
 
 ### Check the signature
 
@@ -99,6 +110,20 @@ Each call carries `X-SLPay-Signature: t=<unix time>,v1=<hex>`. The value is `HMA
       return want.length === v1.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(v1));
     }
 
+## Watching your API in the app
+
+**Settings, School payments** has five tabs:
+
+| Tab | What you see |
+|---|---|
+| Overview | Fees received, API calls today, your keys, webhook address, email alerts |
+| Requests | Every API call: time, method, path, result, which key, and a note. Filter to errors. Tap a call for details, and revoke the key it used if you do not recognise it |
+| Students | Paid and unpaid per student, a 14-day chart, search |
+| Webhooks | Each alert we sent, whether it arrived, and Resend |
+| Sandbox | Test keys, test fee requests, Simulate payment |
+
+**Email alerts** (on by default, switch off in Overview): we email the school owner when 10 or more API calls fail within 10 minutes, or when a key is used from an address we have not seen with it in the last 30 days. At most one failure email an hour, and one per new address. Call addresses are kept for 30 days, with the request log.
+
 ## Errors
 
     { "error": { "code": "invalid_request", "message": "amount must be a whole number of cents ..." } }
@@ -107,6 +132,7 @@ Each call carries `X-SLPay-Signature: t=<unix time>,v1=<hex>`. The value is `HMA
 |---|---|---|
 | 400 | `invalid_json` | The body is not JSON |
 | 401 | `unauthorized` | Missing, wrong or revoked key |
+| 403 | `forbidden` | A test key tried to read the request log |
 | 404 | `not_found` | No such fee request |
 | 409 | `conflict` | Reference reused for something different, or the request is already paid |
 | 422 | `invalid_request` | A field is missing or out of range |

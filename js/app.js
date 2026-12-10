@@ -781,15 +781,16 @@ function schoolPayPage(prefill=""){
  };
 }
 
-/* school owner: register the school, make API keys, set the webhook, watch fee requests come in */
+/* school owner: register the school, then one dashboard with tabs:
+   Overview (keys, webhook, alerts), Requests (every API call), Students, Webhooks (deliveries) and Sandbox (test mode) */
+let schoolTab="overview";
 async function schoolPage(fresh){
  if(!fresh)page("School payments",`<small>Loading…</small>`);
  const r=await server({action:"school_state"},true);
  if(r.signout)return expire();
  if(r.error)return toast(r.error);
  if(!me)return;
- const s=r.school;
- if(!s){
+ if(!r.school){
   const p=page("School payments",`<form class="col" novalidate><p>Collect school fees through SL Pay. Register your school, get an API key, and your school's system can ask parents to pay by code. The money lands in your wallet.</p>
    ${field("sname","School name",`maxlength="60" placeholder="e.g. Bakarr Memorial School"`)}<small>You need a confirmed email (Tier 2) to register a school.</small>${ERR}<button class="btn">Register school</button></form>`);
   p.onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector(".btn");b.disabled=true;
@@ -799,48 +800,136 @@ async function schoolPage(fresh){
    schoolPage(true)};
   return;
  }
- const st=r.stats,stat=(l,v)=>`<div class="card"><small>${l}</small><div class="amt">${v}</div></div>`;
+ const TABS=[["overview","Overview"],["requests","Requests"],["students","Students"],["hooks","Webhooks"],["sandbox","Sandbox"]];
+const fill=n=>({alerts:[],test_invoices:[],...n,keys:(n.keys||[]).map(k=>({test:false,...k})),stats:{calls_today:0,errors_today:0,...n.stats}});
+ let S=fill(r),tab=TABS.some(t=>t[0]===schoolTab)?schoolTab:"overview",R={rows:[],errors:false,more:false,loaded:false},ST=null,DL=null;
+ const s=S.school;s.alerts_on=s.alerts_on!==false;
+ const chip=(ok,t)=>`<span class="${ok?"ok":"bad"}">${esc(t)}</span>`,
+  amt=n=>le(+n);
  const p=page("School payments",`<div class="card"><b>${esc(s.name)}</b><small>Fees paid by parents go into your wallet.</small></div>
-  <div class="stats">${stat("Fees received",le(+st.paid_total))}${stat("Paid",st.paid_count)}${stat("Waiting",st.pending_count)}</div>
+  <div class="tabs">${TABS.map(([k,l])=>`<button type="button" class="pill${k===tab?" on":""}" data-stab="${k}">${l}</button>`).join("")}</div>
+  <div id="stab" class="col"></div>${ERR}`);
+
+ /* ----- the tabs ----- */
+ const overview=()=>{const st=S.stats,stat=(l,v)=>`<div class="card"><small>${l}</small><div class="amt">${v}</div></div>`,live=S.keys.filter(k=>!k.test);
+  return `<div class="stats">${stat("Fees received",amt(st.paid_total))}${stat("Fees paid",st.paid_count)}${stat("Waiting to pay",st.pending_count)}${stat("API calls today",st.calls_today+(+st.errors_today?` · ${st.errors_today} failed`:""))}</div>
   <h3>API keys</h3>
-  ${r.keys.map(k=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(k.label)}</b><br><small>slp_live_…${esc(k.hint)} · ${k.last_used_at?"used "+when(k.last_used_at):"never used"}</small></span><button type="button" class="pill" data-revoke="${k.id}">Revoke</button></div></div>`).join("")||"<small>No keys yet. Make one and give it to whoever runs your school's fee system.</small>"}
-  <button type="button" class="btn alt" data-newkey>Create API key</button>
+  ${live.map(k=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(k.label)}</b><br><small>slp_live_…${esc(k.hint)} · ${k.last_used_at?"used "+when(k.last_used_at):"never used"}</small></span><button type="button" class="pill" data-revoke="${k.id}">Revoke</button></div></div>`).join("")||"<small>No keys yet. Make one and give it to whoever runs your school's fee system.</small>"}
+  <button type="button" class="btn alt" data-newkey="live">Create API key</button>
   <h3>Payment alerts (webhook)</h3>
   <small>We send each paid fee to this address, so your system can mark the student as paid.</small>
   ${field("hook","Webhook address",`inputmode="url" placeholder="https://school.edu.sl/slpay-webhook" value="${esc(s.webhook_url||"")}"`)}
-  <div class="pills"><button type="button" class="pill" data-savehook>Save</button><button type="button" class="pill" data-copy="${esc(s.webhook_secret)}">Copy signing secret</button></div>${ERR}
+  <div class="pills"><button type="button" class="pill" data-savehook>Save</button><button type="button" class="pill" data-copy="${esc(s.webhook_secret)}">Copy signing secret</button></div>
+  <h3>Email alerts</h3>
+  <div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${s.alerts_on?"On":"Off"}</b><br><small>We email you if your API calls keep failing, or a key is used from a new address.</small></span><button type="button" class="pill" data-alerts="${s.alerts_on?0:1}">${s.alerts_on?"Turn off":"Turn on"}</button></div></div>
+  ${S.alerts.map(a=>`<small>${a.kind==="new_ip"?"New address "+esc(a.ref||""):"Calls failing"} · ${when(a.time)}</small>`).join("")}
   <h3>Connect your system</h3>
   <div class="card"><small>API address</small><b style="word-break:break-all">${esc(API_BASE)}</b><div class="pills"><button type="button" class="pill" data-copy="${esc(API_BASE)}">Copy</button><a class="pill" href="${DOCS}" target="_blank" rel="noopener">Read the guide</a></div></div>
-  <h3>Fee requests</h3>
-  ${r.invoices.map(i=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(i.student_name)}</b><br><small>${esc(i.student_id)} · code ${esc(i.code)}${i.description?" · "+esc(i.description):""}</small></span><span class="end"><span class="money">${le(i.amount)}</span><small class="${i.status==="paid"?"ok":""}">${i.status==="paid"?"Paid "+when(i.paid_at):i.status==="cancelled"?"Cancelled":"Waiting"}${i.status==="paid"&&i.webhook_ok===false?" · alert failed":""}</small></span></div></div>`).join("")||"<small>Nothing yet. Fee requests made by your system show here.</small>"}`);
+  <h3>Latest fee requests</h3>
+  ${S.invoices.slice(0,15).map(i=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(i.student_name)}</b><br><small>${esc(i.student_id)} · code ${esc(i.code)}${i.description?" · "+esc(i.description):""}</small></span><span class="end"><span class="money">${amt(i.amount)}</span><small class="${i.status==="paid"?"ok":""}">${i.status==="paid"?"Paid "+when(i.paid_at):i.status==="cancelled"?"Cancelled":"Waiting"}</small></span></div></div>`).join("")||"<small>Nothing yet. Fee requests made by your system show here.</small>"}
+  ${S.invoices.length>15?"<small>Open Students for totals per student.</small>":""}`};
+
+ const requests=()=>`<div class="pills"><button type="button" class="pill${R.errors?"":" on"}" data-rf="all">All calls</button><button type="button" class="pill${R.errors?" on":""}" data-rf="err">Errors only</button><button type="button" class="pill" data-refresh>Refresh</button></div>
+  ${R.rows.map(q=>`<button type="button" class="card rowbtn" data-req="${q.id}"><div class="top"><span style="flex:1;min-width:0"><b>${esc(q.method)} ${esc(q.path)}</b><br><small>${when(q.time)} · ${q.key?esc(q.key)+(q.test?" (test)":""):"unknown key"}${q.detail?" · "+esc(q.detail):""}</small></span>${chip(q.status<400,q.status)}</div></button>`).join("")||`<small>${R.errors?"No failed calls. Good.":"No calls yet. They show here as soon as your system uses a key."}</small>`}
+  ${R.more?`<button type="button" class="btn alt" data-more>Show older</button>`:""}<small>Calls are kept for 30 days. Tap one for details.</small>`;
+
+ const studentList=q=>{const t=q.trim().toLowerCase(),rows=ST.students.filter(x=>!t||x.name.toLowerCase().includes(t)||x.student_id.toLowerCase().includes(t));
+  return rows.map(x=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(x.name)}</b><br><small>${esc(x.student_id)} · paid ${amt(x.paid_total)}${x.last_paid_at?" · last "+when(x.last_paid_at):""}</small></span>${+x.pending_total?`<span class="end"><span class="money">${amt(x.pending_total)}</span><small>waiting to pay</small></span>`:chip(true,"Paid up")}</div></div>`).join("")||"<small>No students match.</small>"};
+ const students=()=>{const mx=Math.max(1,...ST.days.map(d=>+d.total)),sum=ST.days.reduce((a,d)=>a+ +d.total,0),
+  owed=ST.students.reduce((a,x)=>a+ +x.pending_total,0);
+  const bars=ST.days.map((d,i)=>{const h=Math.round(54*(+d.total)/mx);return `<rect x="${i*20+2}" y="${62-Math.max(h,2)}" width="16" height="${Math.max(h,2)}" rx="3" fill="var(--green)" opacity="${+d.total?1:.25}"><title>${esc(d.day)}: ${amt(d.total)}</title></rect>`}).join("");
+  return `<div class="stats"><div class="card"><small>Paid, last 14 days</small><div class="amt">${amt(sum)}</div></div><div class="card"><small>Still waiting</small><div class="amt">${amt(owed)}</div></div></div>
+  <div class="card"><svg viewBox="0 0 280 64" width="100%" role="img" aria-label="Fees paid each day, last 14 days">${bars}</svg><small>Each bar is one day, oldest on the left.</small></div>
+  <input id="sq" type="search" placeholder="Search name or student id" aria-label="Search students" autocomplete="off">
+  <div id="slist" class="col">${studentList("")}</div>${ST.students.length>=200?"<small>Showing the 200 most recent students.</small>":""}`};
+
+ const hooks=()=>`<div class="card"><small>Webhook address</small><b style="word-break:break-all">${esc(s.webhook_url||"Not set yet. Add one in Overview.")}</b></div>
+  <small>Every attempt to tell your system about a paid fee. A failed alert never cancels the payment: your system can always ask the API.</small>
+  ${DL.rows.map(d=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(d.student_name||"Fee request")}</b>${d.test?" <small>(test)</small>":""}<br><small>${when(d.time)} · ${d.code?"code "+esc(d.code)+" · ":""}try ${d.attempt}${d.ok?" · HTTP "+d.http_status:d.error?" · "+esc(d.error):""}</small></span><span class="end">${chip(d.ok,d.ok?"Delivered":"Failed")}${d.invoice_id?`<button type="button" class="pill" data-resend="${d.invoice_id}">Resend</button>`:""}</span></div></div>`).join("")||"<small>Nothing sent yet. An alert is sent each time a parent pays.</small>"}`;
+
+ const sandbox=()=>{const tk=S.keys.filter(k=>k.test);
+  return `<div class="card"><b>Test mode</b><small>Try your integration without real money. A test key works like a normal key, but its fee requests are separate, nobody can pay them, and no money moves. Press "Simulate payment" to see your webhook fire.</small></div>
+  <h3>Test keys</h3>
+  ${tk.map(k=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(k.label)}</b><br><small>slp_test_…${esc(k.hint)} · ${k.last_used_at?"used "+when(k.last_used_at):"never used"}</small></span><button type="button" class="pill" data-revoke="${k.id}">Revoke</button></div></div>`).join("")||"<small>No test keys yet.</small>"}
+  <button type="button" class="btn alt" data-newkey="test">Create test key</button>
+  <h3>Test fee requests</h3>
+  ${S.test_invoices.map(i=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(i.student_name)}</b><br><small>${esc(i.student_id)} · code ${esc(i.code)} · ${amt(i.amount)}</small></span>${i.status==="pending"?`<button type="button" class="pill" data-simpay="${i.id}">Simulate payment</button>`:chip(i.status==="paid","Test "+i.status)}</div></div>`).join("")||"<small>None yet. Create one with a test key.</small>"}`};
+
+ /* ----- loading ----- */
+ const loadReq=async reset=>{
+  const q=await server({action:"school_requests",errors:R.errors,limit:30,before:reset||!R.rows.length?undefined:R.rows[R.rows.length-1].id},true);
+  if(q.signout)return expire();
+  if(q.error)return toast(q.error);
+  R.rows=reset?q.rows:R.rows.concat(q.rows);R.more=q.rows.length===30;R.loaded=true;
+ };
+ const reload=async()=>{const n=await server({action:"school_state"},true);if(n.signout)return expire();if(n.error)return toast(n.error);S=fill(n);Object.assign(s,n.school);s.alerts_on=s.alerts_on!==false;show(tab)};
+ const show=async k=>{
+  tab=schoolTab=k;
+  p.querySelectorAll("[data-stab]").forEach(b=>b.classList.toggle("on",b.dataset.stab===k));
+  const box=()=>$("#stab");
+  if(k==="overview")box().innerHTML=overview();
+  else if(k==="sandbox")box().innerHTML=sandbox();
+  else{
+   box().innerHTML="<small>Loading…</small>";
+   if(k==="requests"){await loadReq(true);if(tab===k&&box())box().innerHTML=requests()}
+   if(k==="students"){const q=await server({action:"school_students"},true);if(q.signout)return expire();if(q.error)return toast(q.error);ST=q;if(tab===k&&box())box().innerHTML=students()}
+   if(k==="hooks"){const q=await server({action:"school_deliveries"},true);if(q.signout)return expire();if(q.error)return toast(q.error);DL=q;if(tab===k&&box())box().innerHTML=hooks()}
+  }
+ };
+
+ /* ----- actions ----- */
+ const keySheet=key=>{sheet(`<h2>Your API key</h2><p><b>Copy it now.</b> For safety it is shown only this once. Anyone with this key can create fee requests for your school.</p>
+   <div class="card"><b style="word-break:break-all;user-select:all">${esc(key)}</b></div>
+   <button class="btn" id="kcopy" style="margin-top:16px">Copy key</button><button class="btn alt" style="margin-top:10px" id="kdone">I saved it</button>`);
+  $("#kcopy").onclick=()=>copyText(key);$("#kdone").onclick=()=>{closeSheet();reload()}};
+ const newKey=mode=>{
+  sheet(`<h2>${mode==="test"?"New test key":"New API key"}</h2><small>Name it after where it will be used, so you can revoke it later.</small>${field("klabel","Key name",`maxlength="30" placeholder="${mode==="test"?"Testing":"Fee system"}"`)}
+   <button class="btn" id="kgo" style="margin-top:16px">Continue</button><button class="btn alt" style="margin-top:10px" id="kno">Cancel</button>`);
+  $("#kno").onclick=closeSheet;
+  $("#kgo").onclick=async()=>{const label=$("#klabel").value.trim();if(!label)return toast("Give the key a name");
+   if(mode==="test"){const r=await server({action:"school_key_new",label,mode:"test"},true);
+    if(r.signout){closeSheet();return expire()}
+    if(r.error)return toast(r.error);
+    closeSheet();return keySheet(r.key)}
+   askPin("Enter your PIN","Create the key “"+label+"”",async pin=>{
+    const r=await server({action:"school_key_new",label,pin,mode:"live"},true);
+    if(r.signout){closePin();expire();return}
+    if(r.error)return r.error;
+    closePin();keySheet(r.key)},true)};
+ };
+ const revoke=id=>askPin("Enter your PIN","Revoke this key. Systems using it stop working.",async pin=>{
+  const r=await server({action:"school_key_revoke",id,pin},true);
+  if(r.signout){closePin();expire();return}
+  if(r.error)return r.error;
+  closePin();toast("Key revoked");closeSheet();await reload();if(tab==="requests"){await loadReq(true);if($("#stab"))$("#stab").innerHTML=requests()}},true);
+ const reqSheet=q=>{
+  sheet(`<h2>${esc(q.method)} ${esc(q.path)}</h2>${kv("Result",q.status+(q.status<400?" OK":" failed"))}${kv("Time",when(q.time))}${kv("Key",q.key?q.key+" (…"+q.hint+")"+(q.test?", test":"")+(q.revoked?", revoked":""):"Unknown")}${q.ip?kv("Address",q.ip):""}${q.detail?kv("Note",q.detail):""}
+   ${q.key_id&&!q.revoked?`<button class="btn" id="rv" style="margin-top:16px;background:var(--red)">Revoke this key</button>`:""}<button class="btn alt" style="margin-top:10px" id="cl">Close</button>`);
+  $("#cl").onclick=closeSheet;if($("#rv"))$("#rv").onclick=()=>revoke(q.key_id)};
+
  p.onclick=async e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if("back"in d)return back();
+  if(d.stab)return show(d.stab);
   if(d.copy)return copyText(d.copy);
   if("savehook"in d){b.disabled=true;const r=await server({action:"school_webhook",url:$("#hook").value.trim()},true);b.disabled=false;
-   if(r.signout)return expire();if(r.error)return fail(r.error);toast($("#hook").value.trim()?"Webhook saved":"Webhook removed");return}
-  if("newkey"in d){
-   sheet(`<h2>New API key</h2><small>Name it after where it will be used, so you can revoke it later.</small>${field("klabel","Key name",`maxlength="30" placeholder="Fee system"`)}
-    <button class="btn" id="kgo" style="margin-top:16px">Continue</button><button class="btn alt" style="margin-top:10px" id="kno">Cancel</button>`);
-   $("#kno").onclick=closeSheet;
-   $("#kgo").onclick=()=>{const label=$("#klabel").value.trim();if(!label)return toast("Give the key a name");
-    askPin("Enter your PIN","Create the key “"+label+"”",async pin=>{
-     const r=await server({action:"school_key_new",label,pin},true);
-     if(r.signout){closePin();expire();return}
-     if(r.error)return r.error;
-     closePin();
-     sheet(`<h2>Your API key</h2><p><b>Copy it now.</b> For safety it is shown only this once. Anyone with this key can create fee requests for your school.</p>
-      <div class="card"><b style="word-break:break-all;user-select:all">${esc(r.key)}</b></div>
-      <button class="btn" id="kcopy" style="margin-top:16px">Copy key</button><button class="btn alt" style="margin-top:10px" id="kdone">I saved it</button>`);
-     $("#kcopy").onclick=()=>copyText(r.key);
-     $("#kdone").onclick=()=>{closeSheet();schoolPage(true)};
-    },true)};
-   return}
-  if(d.revoke)askPin("Enter your PIN","Revoke this key. Systems using it stop working.",async pin=>{
-   const r=await server({action:"school_key_revoke",id:d.revoke,pin},true);
-   if(r.signout){closePin();expire();return}
-   if(r.error)return r.error;
-   closePin();toast("Key revoked");schoolPage(true)},true);
+   if(r.signout)return expire();if(r.error)return fail(r.error);s.webhook_url=$("#hook").value.trim()||null;toast(s.webhook_url?"Webhook saved":"Webhook removed");return}
+  if(d.alerts!==undefined){const on=d.alerts==="1",r=await server({action:"school_alerts",on},true);
+   if(r.signout)return expire();if(r.error)return fail(r.error);s.alerts_on=on;return show("overview")}
+  if(d.newkey)return newKey(d.newkey);
+  if(d.revoke)return revoke(d.revoke);
+  if(d.rf){R.errors=d.rf==="err";await loadReq(true);if(tab==="requests")$("#stab").innerHTML=requests();return}
+  if("refresh"in d){await loadReq(true);if(tab==="requests")$("#stab").innerHTML=requests();return}
+  if("more"in d){b.disabled=true;await loadReq(false);if(tab==="requests")$("#stab").innerHTML=requests();return}
+  if(d.req){const q=R.rows.find(x=>String(x.id)===d.req);if(q)reqSheet(q);return}
+  if(d.resend){b.disabled=true;const r=await server({action:"school_resend",id:d.resend},true);
+   if(r.signout)return expire();if(r.error){b.disabled=false;return fail(r.error)}
+   toast("Sent again");setTimeout(()=>{if(tab==="hooks")show("hooks")},2500);return}
+  if(d.simpay){b.disabled=true;const r=await server({action:"school_test_pay",id:d.simpay},true);
+   if(r.signout)return expire();if(r.error){b.disabled=false;return fail(r.error)}
+   toast(s.webhook_url?"Marked paid. Your webhook was sent.":"Marked paid. Set a webhook address to receive the alert.");return reload()}
  };
+ p.oninput=e=>{if(e.target.id==="sq"&&ST)$("#slist").innerHTML=studentList(e.target.value)};
+ show(tab);
 }
 
 /* ---------- savings ---------- */

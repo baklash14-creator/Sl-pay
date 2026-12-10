@@ -261,23 +261,36 @@ async function sendSchoolHook(invoiceId: string) {
     const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${body}`)))]
       .map((x) => x.toString(16).padStart(2, "0")).join("");
     let ok = false;
-    for (let n = 0; n < 2 && !ok; n++) {
+    for (let n = 1; n <= 2 && !ok; n++) {
+      let status: number | null = null, error: string | null = null;
       try {
         const r = await fetch(h.url, {
           method: "POST", redirect: "manual", signal: AbortSignal.timeout(5000),
           headers: { "Content-Type": "application/json", "User-Agent": "SLPay-Webhook/1", "X-SLPay-Signature": `t=${t},v1=${sig}` },
           body,
         });
+        status = r.status;
         ok = r.status >= 200 && r.status < 300;
+        if (!ok) error = r.status >= 300 && r.status < 400 ? `Redirected (HTTP ${r.status}). Use the final address.` : `Your server answered HTTP ${r.status}`;
       } catch (e) {
         console.error("school hook", e);
+        error = e instanceof DOMException && e.name === "TimeoutError" ? "No answer within 5 seconds" : "Could not connect to your server";
       }
+      await rpc("slp_school_delivery", { p_invoice: invoiceId, p_attempt: n, p_ok: ok, p_status: status, p_error: error });
     }
     await rpc("slp_school_hook_result", { p_invoice: invoiceId, p_ok: ok });
   } catch (e) {
     console.error("school hook", e);
   }
 }
+
+// Runs after the reply is sent, so nobody waits on a school's server.
+const later = (job: Promise<unknown>) => {
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) { rt.waitUntil(job); return Promise.resolve(); }
+  return job;
+};
 
 const isPin = (v: string) => /^\d{4}$/.test(v);
 
@@ -382,8 +395,9 @@ Deno.serve(async (req) => {
     if (b.action === "school_state") return reply(await rpc("slp_school_state", { uid }));
     if (b.action === "school_create") return reply(await rpc("slp_school_create", { uid, p_name: s("name") }));
     if (b.action === "school_key_new") {
-      if (!isPin(s("pin"))) return no("Enter your 4-digit PIN.");
-      return reply(await rpc("slp_school_key_new", { uid, p_label: s("label"), p_pin: s("pin") }));
+      const mode = s("mode") === "test" ? "test" : "live";
+      if (mode === "live" && !isPin(s("pin"))) return no("Enter your 4-digit PIN.");
+      return reply(await rpc("slp_school_key_new", { uid, p_label: s("label"), p_pin: s("pin"), p_mode: mode }));
     }
     if (b.action === "school_key_revoke") {
       if (!isPin(s("pin"))) return no("Enter your 4-digit PIN.");
@@ -398,16 +412,32 @@ Deno.serve(async (req) => {
     }
     if (b.action === "school_webhook") return reply(await rpc("slp_school_webhook", { uid, p_url: s("url") }));
     if (b.action === "school_lookup") return reply(await rpc("slp_school_lookup", { p_code: s("code") }));
+
+    // API dashboard tabs (the school owner only; every query is scoped to the caller's own school)
+    if (b.action === "school_requests") {
+      const before = Number(b.before);
+      return reply({ rows: await rpc("slp_school_requests_owner", { uid, p_limit: Math.min(Number(b.limit) || 30, 100), p_errors: b.errors === true, p_before: Number.isFinite(before) && before > 0 ? before : null }) });
+    }
+    if (b.action === "school_students") return reply(await rpc("slp_school_students", { uid }));
+    if (b.action === "school_deliveries") return reply({ rows: await rpc("slp_school_deliveries", { uid, p_limit: 40 }) });
+    if (b.action === "school_alerts") return reply(await rpc("slp_school_alerts_set", { uid, p_on: b.on === true }));
+    if (b.action === "school_resend") {
+      if (!/^[0-9a-f-]{36}$/.test(s("id"))) return no("Unknown fee request.");
+      const c = await rpc("slp_school_resend_check", { uid, p_invoice: s("id") });
+      if (c.error) return reply(c);
+      await later(sendSchoolHook(s("id")));
+      return reply({ ok: true });
+    }
+    if (b.action === "school_test_pay") {
+      if (!/^[0-9a-f-]{36}$/.test(s("id"))) return no("Unknown fee request.");
+      const r = await rpc("slp_school_test_pay", { uid, p_invoice: s("id") });
+      if (r.id) await later(sendSchoolHook(r.id));
+      return reply(r);
+    }
     if (b.action === "school_pay") {
       if (!isPin(s("pin"))) return no("Enter your 4-digit PIN.");
       const r = await rpc("slp_school_pay", { uid, p_code: s("code"), p_pin: s("pin") });
-      if (r.id) {
-        // runs after the reply so the parent is never kept waiting on the school's server
-        // deno-lint-ignore no-explicit-any
-        const rt = (globalThis as any).EdgeRuntime;
-        const job = sendSchoolHook(r.id);
-        if (rt?.waitUntil) rt.waitUntil(job); else await job;
-      }
+      if (r.id) await later(sendSchoolHook(r.id));
       return reply(r);
     }
     return no("Unknown request.");
