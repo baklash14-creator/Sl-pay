@@ -35,21 +35,49 @@ async function signIn(ident: string, password: string) {
 }
 
 // ---------- email layout ----------
-// Simple table layout with inline styles so it looks right in Gmail, Outlook and phone mail apps.
+// Table layout with inline styles so it looks right in Gmail, Outlook and phone mail apps.
+// The logo and photo are loaded from the public SL Pay repository. Set the secret MAIL_ASSET_URL
+// (no trailing slash) to serve them from somewhere else, for example your GitHub Pages address.
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+const ASSETS = () => (Deno.env.get("MAIL_ASSET_URL") || "https://raw.githubusercontent.com/baklash14-creator/sl-pay/main").replace(/\/+$/, "");
 function codeEmail(code: string, what: string) {
-  return `<!doctype html><html><body style="margin:0;padding:0;background:#f5f8f7;font-family:Arial,Helvetica,sans-serif;color:#071b24">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f8f7;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e0eae7">
-<tr><td style="background:#063c35;padding:22px 28px;color:#ffffff;font-size:22px;font-weight:bold">SL Pay</td></tr>
-<tr><td style="padding:28px">
-<p style="margin:0 0 8px;font-size:16px">Hello,</p>
-<p style="margin:0 0 20px;font-size:16px;line-height:1.5">Use this code to ${esc(what)}:</p>
-<p style="margin:0 0 20px;text-align:center;font-size:34px;letter-spacing:8px;font-weight:bold;color:#00935a;background:#f5f8f7;border-radius:12px;padding:16px 0">${esc(code)}</p>
-<p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#586d74">The code works for 10 minutes. Never share it with anyone. SL Pay staff will never ask for it.</p>
-<p style="margin:0;font-size:14px;line-height:1.5;color:#586d74">If you did not ask for this code, you can ignore this email. Your account is safe.</p>
+  const title = /pin/i.test(what) ? "Reset your PIN" : /password/i.test(what) ? "Reset your password" : "Confirm your email";
+  const logo = `${ASSETS()}/icons/icon-512.png`, hero = `${ASSETS()}/img/hero.jpg`;
+  const font = "font-family:'Segoe UI',Helvetica,Arial,sans-serif;";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(title)}</title></head>
+<body style="margin:0;padding:0;background:#e9f0ee;${font}color:#071b24">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Your SL Pay code is ${esc(code)}. It works for 10 minutes.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e9f0ee;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:20px;overflow:hidden">
+
+<tr><td style="background:#064a3c;padding:20px 24px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td style="padding-right:12px"><img src="${logo}" width="48" height="48" alt="SL Pay" style="display:block;width:48px;height:48px;border:0;border-radius:12px"></td>
+<td style="${font}color:#ffffff;font-size:22px;font-weight:800;line-height:24px">SL Pay<br><span style="font-size:12px;font-weight:400;color:#bfe0d5">Mobile money for Sierra Leone</span></td>
+</tr></table>
 </td></tr>
-<tr><td style="padding:16px 28px;background:#f5f8f7;font-size:12px;color:#586d74">SL Pay, mobile money wallet for Sierra Leone</td></tr>
+
+<tr><td style="padding:0;line-height:0;font-size:0"><img src="${hero}" width="480" alt="Send and receive money with SL Pay" style="display:block;width:100%;max-width:480px;height:auto;border:0"></td></tr>
+
+<tr><td style="padding:28px 28px 0">
+<h1 style="margin:0 0 10px;font-size:24px;line-height:30px;color:#063c35">${esc(title)}</h1>
+<p style="margin:0;font-size:16px;line-height:24px;color:#33474e">Use this code to ${esc(what)}. Type it into the SL Pay app to continue.</p>
+</td></tr>
+
+<tr><td align="center" style="padding:22px 28px 6px">
+<div style="background:#c8f25c;border-radius:16px;padding:18px 10px;text-align:center;font-size:38px;line-height:44px;letter-spacing:12px;text-indent:12px;font-weight:800;color:#063c35;${font}">${esc(code)}</div>
+</td></tr>
+<tr><td align="center" style="padding:10px 28px 22px;font-size:13px;color:#586d74">This code expires in <strong style="color:#063c35">10 minutes</strong>.</td></tr>
+
+<tr><td style="padding:0 28px 28px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#fff6e5;border-left:4px solid #f0a30a;border-radius:8px;padding:14px 16px;font-size:13px;line-height:20px;color:#7a4b00"><strong>Keep it private.</strong> SL Pay staff will never ask for this code. Never share it with anyone.</td></tr></table>
+</td></tr>
+
+<tr><td style="padding:20px 28px;background:#063c35;text-align:center">
+<p style="margin:0 0 6px;font-size:12px;line-height:18px;color:#bfe0d5">If you did not ask for this code, you can ignore this email. Your account is safe.</p>
+<p style="margin:0;font-size:12px;color:#8fb8aa">SL Pay &middot; Mobile money wallet made in Sierra Leone</p>
+</td></tr>
+
 </table></td></tr></table></body></html>`;
 }
 
@@ -120,7 +148,7 @@ async function monime(path: string, body?: unknown, key?: string) {
   return d.result;
 }
 
-// Orange Money = m17, Afrimoney (Africell) = m18, from the first 3 digits. Unknown prefixes are not restricted.
+// Orange Money = m17, Afrimoney (Africell) = m18, from the first 3 digits. Used only to show the network name.
 const NETS: Record<string, [string, string[]]> = {
   m17: ["Orange Money", ["072", "073", "075", "076", "078", "079"]],
   m18: ["Afrimoney", ["030", "033", "077", "080", "088", "090", "099"]],
@@ -137,8 +165,9 @@ async function depositStart(uid: string, phone: string, amount: number) {
       mode: "one_time",
       amount: { currency: "SLE", value: amount },
       duration: "15m",
-      authorizedPhoneNumber: "+232" + phone.slice(1),
-      ...(netOf(phone) ? { authorizedProviders: [netOf(phone)![0]] } : {}),
+      // Without this Monime picked one network, and the other refused the code ("cannot be used on Afrimoney").
+      // Both networks are allowed. The code is not locked to a phone number, because Monime refuses that together with providers.
+      authorizedProviders: ["m17", "m18"],
       reference: made.id,
     }, made.id);
     await admin.from("deposits").update({ monime_id: code.id, ussd: code.ussdCode }).eq("id", made.id);
@@ -171,12 +200,13 @@ async function depositCheck(uid: string) {
   return { deposits: done };
 }
 
-// ---------- withdrawals to mobile money (Monime payout) ----------
+// ---------- withdrawals and sends to mobile money (Monime payout) ----------
+// "send" = paying someone else's mobile money number (they need no SL Pay account). Same payout, but shown as a send.
 // The wallet is debited first. The money only goes back when Monime clearly refuses (4xx) or reports a failed payout.
 // A timeout or server error leaves the withdrawal pending so a payout that did go out is never paid twice.
-async function withdrawStart(uid: string, phone: string, provider: string, amount: number, pin: string) {
+async function withdrawStart(uid: string, phone: string, provider: string, amount: number, pin: string, send: boolean) {
   if (!monimeReady()) return { error: MONIME_OFF };
-  const made = await rpc("slp_withdraw_new", { uid, p_phone: phone, p_provider: provider, p_amount: amount, p_pin: pin });
+  const made = await rpc("slp_withdraw_new", { uid, p_phone: phone, p_provider: provider, p_amount: amount, p_pin: pin, p_send: send });
   if (made.error) return made;
   try {
     const out = await monime("/payouts", {
@@ -190,7 +220,7 @@ async function withdrawStart(uid: string, phone: string, provider: string, amoun
     console.error(e);
     if (e instanceof MonimeError && e.status >= 400 && e.status < 500) {
       await rpc("slp_withdraw_settle", { p_id: made.id, p_paid: false });
-      return { error: "Mobile money refused the withdrawal. Your money was returned." };
+      return { error: send ? "Mobile money refused the payment. Your money was returned." : "Mobile money refused the withdrawal. Your money was returned." };
     }
     return { id: made.id };
   }
@@ -344,7 +374,7 @@ Deno.serve(async (req) => {
     if (b.action === "deposit_check") return reply(await depositCheck(uid));
     if (b.action === "withdraw_start") {
       if (!isPin(s("pin"))) return no("Enter your 4-digit PIN.");
-      return reply(await withdrawStart(uid, s("phone"), s("provider"), Math.round(Number(b.amount) || 0), s("pin")));
+      return reply(await withdrawStart(uid, s("phone"), s("provider"), Math.round(Number(b.amount) || 0), s("pin"), b.send === true));
     }
     if (b.action === "withdraw_check") return reply(await withdrawCheck(uid));
 
@@ -359,6 +389,12 @@ Deno.serve(async (req) => {
       if (!isPin(s("pin"))) return no("Enter your 4-digit PIN.");
       if (!/^[0-9a-f-]{36}$/.test(s("id"))) return no("Unknown key.");
       return reply(await rpc("slp_school_key_revoke", { uid, p_id: s("id"), p_pin: s("pin") }));
+    }
+    // terminal login: the school owner allows the slpay command-line tool to connect (needs migration 10)
+    if (b.action === "cli_lookup") return reply(await rpc("slp_cli_lookup", { uid, p_code: s("code") }));
+    if (b.action === "cli_decide") {
+      if (!isPin(s("pin"))) return no("Enter your 4-digit PIN.");
+      return reply(await rpc("slp_cli_decide", { uid, p_code: s("code"), p_pin: s("pin"), p_allow: b.allow === true }));
     }
     if (b.action === "school_webhook") return reply(await rpc("slp_school_webhook", { uid, p_url: s("url") }));
     if (b.action === "school_lookup") return reply(await rpc("slp_school_lookup", { p_code: s("code") }));

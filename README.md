@@ -1,146 +1,110 @@
-# SL Pay terminal tool (`slpay`)
+# SL Pay
 
-A small command-line tool for schools (API users). It lets you log in from a terminal window, see your API requests, and create, check and cancel fee requests, without writing any code.
+A mobile money wallet made in Sierra Leone. Money comes in and goes out through [Monime](https://monime.io) in Leones (SLE). Schools can collect fees through a payment API or from a terminal.
 
-It needs **Node.js 18 or newer** and has no packages to install. It is one file: `cli/slpay.mjs`.
+- **App and website:** [slpay.vercel.app](https://slpay.vercel.app/)
+- **Stack:** plain HTML, CSS and JavaScript (installable web app), Supabase (database and server functions), Monime (mobile money), Brevo (email)
 
-## Quick start
+## Features
 
-1. Put `slpay.mjs` in a folder, for example `C:\Users\You\slpay` on Windows or `~/slpay` on Mac and Linux.
-2. Open a terminal **in that folder**. On Windows PowerShell:
-   ```
-   cd C:\Users\You\slpay
-   ```
-3. Check it runs:
-   ```
-   node slpay.mjs help
-   ```
-4. Log in:
-   ```
-   node slpay.mjs login
-   ```
+**Wallet**
+- Sign up with phone number, email, password and a 4-digit PIN. Forgot PIN and forgot password by emailed code.
+- Two account tiers: Tier 1 up to NLe 5,000 at a time, Tier 2 (confirmed email) up to NLe 50,000.
+- Balance, history, receipts, notifications and spending analytics.
 
-If you see `Cannot find module '...slpay.mjs'`, you are in the wrong folder. Run `cd` into the folder that contains the file, or use the full path: `node C:\Users\You\slpay\slpay.mjs help`.
+**Moving money**
+- Send and request money by phone number, alias or QR code. Saved contacts.
+- Add money from Orange Money or Afrimoney, withdraw to mobile money, or send to any mobile money number (the receiver needs no SL Pay account).
 
-## Logging in
+**Everyday services**
+- Savings goals and Osusu group savings.
+- Screens for airtime, data, EDSA, water, DSTV, GovPay and ticket payments. These take the money from the wallet. Connecting each one to a real provider is still to do.
 
-### Browser approval (recommended)
+**School fees**
+- A school registers in the app, creates API keys and receives fees straight into its wallet. See [School fees API](#school-fees-api) and [Terminal tool](#terminal-tool).
 
-```
-node slpay.mjs login
-```
+**Admin and polish**
+- Admin dashboard (find and freeze accounts), dark mode, help assistant, invite friends, works offline once installed.
 
-1. The terminal prints a code such as `47F2-NBMP` and opens the approval page in your browser (`approve.html` on the SL Pay site).
-2. Sign in with the SL Pay account that owns the school, if the page asks.
-3. Check that the code on the page matches the code in the terminal, enter your 4-digit PIN and press **Allow**.
-4. The terminal prints `Logged in`. It now has its own API key, named `Terminal` with the date. You can see and revoke it in the SL Pay app under Settings, School payments.
+## School fees API
 
-Codes expire after 10 minutes. Only press **Allow** if you started the login yourself. If you did not, close the page and the code will expire.
+Schools create a fee request for a student, give the parent an 8-character code or a pay link, and learn when it is paid by webhook or by asking the API.
 
-### Paste an API key
+1. In the app: **Settings, School payments**. Register the school (needs a confirmed email) and **Create API key**.
+2. Your system creates a fee request:
 
 ```
-node slpay.mjs login --key
+curl -X POST "$BASE/invoices" \
+  -H "Authorization: Bearer $SLPAY_KEY" -H "Content-Type: application/json" \
+  -d '{"student_id":"STU-0042","student_name":"Aminata Kamara","amount":150000,"description":"Term 1","reference":"TERM1-STU-0042"}'
 ```
 
-Paste a key you created in the app (it starts with `slp_live_`). The text stays hidden while you type. You can also set the key in the `SLPAY_API_KEY` environment variable instead of logging in.
+3. The parent opens SL Pay, taps **School fees**, types the code and approves with their PIN. The money goes into the school's wallet.
 
-### Where the key is stored
-
-The key is saved in `.slpay.json` in your home folder (for example `C:\Users\You\.slpay.json`). Keep that file private. Run `node slpay.mjs logout` to delete it. If a computer is lost or shared, revoke the key in the app.
-
-## Commands
-
-| Command | What it does |
+| Endpoint | What it does |
 |---|---|
-| `node slpay.mjs help` | Show the command list. |
-| `node slpay.mjs login` | Log in by approving in your browser. |
-| `node slpay.mjs login --key` | Log in by pasting an API key. |
-| `node slpay.mjs whoami` | Show the key you are using and test the connection. |
-| `node slpay.mjs logout` | Delete the saved login from this computer. |
-| `node slpay.mjs requests` | Show your recent API requests, newest first. |
-| `node slpay.mjs requests --errors` | Only requests that failed. |
-| `node slpay.mjs requests --limit 50` | Show more rows (up to 200, default 25). |
-| `node slpay.mjs requests --watch` | Keep running and show new requests as they arrive. Stop with Ctrl+C. |
-| `node slpay.mjs invoices` | List fee requests. |
-| `node slpay.mjs invoices --status paid` | Filter by `pending`, `paid` or `cancelled`. |
-| `node slpay.mjs invoices --student STU-0042` | One student's fee requests. |
-| `node slpay.mjs invoices --limit 50` | How many to show. |
-| `node slpay.mjs create --student STU-0042 --name "Aminata Kamara" --amount 1500` | Create a fee request. The amount is in NLe: `1500` means NLe 1,500.00. Prints the code and pay link. |
-| `node slpay.mjs create ... --desc "Term 1" --ref TERM1-STU-0042` | Add a description and your own reference. Using the same reference again returns the same fee request instead of making a second one. |
-| `node slpay.mjs get <id>` | Show one fee request in full. |
-| `node slpay.mjs cancel <id>` | Cancel a fee request that is not paid yet. |
+| `POST /v1/invoices` | Create a fee request (safe to retry with the same `reference`) |
+| `GET /v1/invoices` | List, filter by `student_id` and `status` |
+| `GET /v1/invoices/{id}` | Check one, for example whether it is paid |
+| `POST /v1/invoices/{id}/cancel` | Cancel one that is not paid yet |
+| `GET /v1/requests` | Your recent API calls (the request log) |
 
-Other options:
+Amounts are whole cents of Leones: `150000` is NLe 1,500.00. Webhooks are signed with HMAC-SHA256. Full guide with the webhook check and error codes: [docs/school-api.md](docs/school-api.md).
 
-- `--base <url>` uses a different server address (the `SLPAY_API_BASE` environment variable does the same).
-- `SLPAY_API_KEY` in the environment is used instead of a saved login.
+## Terminal tool
 
-## Seeing your API requests
-
-`requests` lists every call made with your school's keys: time, method, path, result code, which key was used, and a short note (for example the student and amount, or the reason a call was refused). Keys themselves are never recorded. Entries are kept for 30 days.
-
-Result codes you will see:
-
-| Code | Meaning |
-|---|---|
-| 200, 201 | It worked. |
-| 401 | The key is wrong or was revoked. |
-| 404 | No such fee request or path. |
-| 409 | Conflict, for example cancelling a fee request that is already paid. |
-| 422 | The request was not valid, for example a missing field. |
-| 429 | Too many requests. Wait a moment. |
-
-`requests --errors` shows only 400 and above, which is the quickest way to find out why your school system's calls are failing.
-
-## Troubleshooting
-
-| You see | What it means |
-|---|---|
-| `Cannot find module '...slpay.mjs'` | You are in the wrong folder. `cd` to the folder with the file. |
-| `You are not logged in` | Run `node slpay.mjs login`. |
-| `SL Pay refused that key` / `401` | The key is wrong or was revoked. Log in again. |
-| `Unknown path. Try /v1/invoices.` on login | The server has not been updated with the browser login. See "Setting up the server" below. |
-| `Cannot reach SL Pay` | No internet, or a firewall is blocking the connection. |
-| Browser page says `Unknown request.` | The `auth` function has not been updated. See below. |
-| Browser page says `Register your school ...` | The account you signed in with does not own a school. Register one in the app, or use the right account. |
-| `That code is wrong or has expired` | Codes last 10 minutes. Run `login` again. |
-| `You have 5 active API keys` | Revoke one in the app, then log in again. |
-
-## Setting up the server (for the SL Pay administrator)
-
-The browser login and the request log need these parts to be deployed once. Everything is in this repository.
-
-1. **Database.** In the Supabase SQL editor of the SL Pay project, run these in order:
-   - `supabase/migrations/09_slpay_api_log.sql` (API request log)
-   - `supabase/migrations/10_slpay_cli_login.sql` (browser login for the terminal)
-2. **`school-api` function.** Deploy `supabase/functions/school-api/index.ts` with JWT verification **off**. It records each request and adds `GET /v1/requests`, `POST /v1/cli/start` and `POST /v1/cli/poll`.
-3. **`auth` function.** Deploy `supabase/functions/auth/index.ts`. It adds the `cli_lookup` and `cli_decide` actions used by the approval page. Keep its existing JWT setting.
-4. **Website.** Publish `approve.html` in the same folder as `index.html` so it is reachable at `https://<your-site>/approve.html`.
-5. **Secret.** Set `SLPAY_SITE` in the Supabase function secrets to your site address with a trailing slash, for example `https://slpay.vercel.app/`. It is used for the approval link and for fee pay links.
-
-Test it:
+`slpay` is a one-file command-line tool for schools. It needs Node.js 18 or newer and nothing else.
 
 ```
-curl -s -X POST https://<project>.supabase.co/functions/v1/school-api/v1/cli/start
+node cli/slpay.mjs login                       # approve in your browser, no key to copy
+node cli/slpay.mjs create --student STU-0042 --name "Aminata Kamara" --amount 1500
+node cli/slpay.mjs invoices --status pending   # list fee requests
+node cli/slpay.mjs get <id>                    # one fee request
+node cli/slpay.mjs cancel <id>                 # cancel an unpaid one
+node cli/slpay.mjs requests --watch            # live view of your API calls
+node cli/slpay.mjs help                        # everything else
 ```
 
-You should get a reply with `device_code`, `user_code` and `verification_url`.
+Login works like `gh auth login`: the terminal shows a code, you approve it on [`approve.html`](approve.html) with your PIN, and the tool receives its own API key. Details and troubleshooting: [docs/terminal.md](docs/terminal.md).
 
-## How the browser login works
+## How it fits together
 
-1. The tool calls `POST /v1/cli/start`. The server returns a secret `device_code` (kept only by the tool) and a short `user_code` (shown to you). Only a hash of the secret is stored.
-2. The tool opens `approve.html#code=<user_code>`. You sign in, the page shows the school name and code, and you press **Allow** with your PIN.
-3. The tool polls `POST /v1/cli/poll` with its secret. When you have allowed it, the server creates a new API key and returns it once. The key is stored only as a hash, like every other key.
-4. A wrong PIN counts as a failed attempt, the same as everywhere else in SL Pay. Codes expire after 10 minutes and can be used once.
+```
+ Browser / installed app ──► Supabase  rpc "slp"  (wallet actions, row-level security)
+        │                    Edge function  auth        (sign-up, codes, Monime, school owner and parent actions)
+        │
+ School system / terminal ─► Edge function  school-api  (API key, fee requests, request log, terminal login)
+                                       │
+                                       └─► Postgres (all money logic lives in database functions)
 
-## Files
+ Monime ◄── deposits, payouts          Brevo ◄── emailed codes
+```
 
-| File | Purpose |
-|---|---|
-| `cli/slpay.mjs` | The terminal tool. |
-| `approve.html` | The page where the school owner allows a terminal to connect. |
-| `supabase/migrations/09_slpay_api_log.sql` | API request log. |
-| `supabase/migrations/10_slpay_cli_login.sql` | Browser login for the terminal. |
-| `supabase/functions/school-api/index.ts` | The school API, now with request logging and terminal login routes. |
-| `supabase/functions/auth/index.ts` | Sign-in and account actions, now with the terminal approval actions. |
+All balance changes happen inside database functions in one transaction, so a payment either fully happens or does not. API keys, PINs and login secrets are stored only as hashes.
+
+## Repository layout
+
+```
+index.html, approve.html   the website, and the terminal approval page
+css/  js/  img/  icons/    styles, app code, pictures
+config.js                  Supabase address and public key
+manifest.json, sw.js       installable app and offline cache
+cli/slpay.mjs              the terminal tool
+supabase/
+  migrations/              database, run in order 01 to 10
+  functions/auth/          sign-up, codes, Monime, school owner and parent actions
+  functions/school-api/    the school API
+docs/
+  setup.md                 deploying and configuring everything
+  school-api.md            school API guide
+  terminal.md              terminal tool guide
+```
+
+## Running your own copy
+
+Short version: host the root folder, run the migrations in order, deploy the two functions with JWT verification off, and set the secrets. Step by step, with the terminal commands: [docs/setup.md](docs/setup.md).
+
+## Notes
+
+Holding real customer money needs permission from the Bank of Sierra Leone. Keep Monime on a test token until you have it.
+Company names and logos belong to their owners. Ask for permission to use them, or remove them.

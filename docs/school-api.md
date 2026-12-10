@@ -1,6 +1,6 @@
 # SL Pay school fees API
 
-Let your school's own system ask parents for fees, and learn the moment they are paid.
+Let your school's own system ask parents for fees, and learn the moment they are paid. Prefer a terminal over code? See the [terminal tool](terminal.md). Back to the [project README](../README.md).
 
 1. In the SL Pay app: **Settings → School payments** → register your school (needs a confirmed email, Tier 2).
 2. **Create API key.** Copy it when it is shown. It is shown only once. Keep it on your server, never in a web page or app.
@@ -56,7 +56,7 @@ Response `201`:
       "reference": "TERM1-2027-STU-0042",
       "created_at": "2027-01-05T09:00:00Z",
       "paid_at": null,
-      "pay_url": "https://baklash14-creator.github.io/Sl-pay/#pay=K7M2QX9P"
+      "pay_url": "https://slpay.vercel.app/#pay=K7M2QX9P"
     }
 
 Print the `code` on the fee slip, or send the `pay_url` by SMS or WhatsApp. The link opens SL Pay with the code filled in.
@@ -69,6 +69,10 @@ Print the `code` on the fee slip, or send the `pay_url` by SMS or WhatsApp. The 
 ## Cancel
 
 `POST /invoices/{id}/cancel` works while the request is `pending`. A paid request cannot be cancelled (`409`).
+
+## Request log
+
+`GET /requests?limit=25&errors=1` returns the most recent calls made with your school's keys, newest first: time, method, path, result code, which key was used (by name, never the key itself) and a short note. `errors=1` keeps only failures. Entries are kept for 30 days. The terminal tool shows this with `node cli/slpay.mjs requests`.
 
 ## Webhook
 
