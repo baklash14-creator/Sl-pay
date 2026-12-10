@@ -305,7 +305,7 @@ function homeView(){
   <div class="balance slide s2"><small>Savings</small><div class="amt">${hide?"NLe ••••••":le(saved())}</div><span>${me.goals.length} goal${me.goals.length===1?"":"s"}</span><div class="slidefoot"><button class="chip" data-savings>Open savings</button></div></div>
  </div>
  <div class="pager" id="pager" aria-hidden="true"><i class="on"></i><i></i></div>
- <div class="quickrow">${[["send","Send",'data-go="send"'],["in","Request",'data-request'],["qr","Pay",'data-qr'],["more","More",'data-tab="1"']].map(x=>tile(x,"pillbtn")).join("")}</div>
+ <div class="quickrow">${[["send","Send",'data-go="send"'],["in","Request",'data-request'],["qr","Pay",'data-scan'],["more","More",'data-tab="1"']].map(x=>tile(x,"pillbtn")).join("")}</div>
  ${me.frozen?`<div class="err">Your account is frozen. Payments are paused.</div>`:""}
  ${me.requests.map(r=>`<div class="card req"><div><b>${esc(r.name)}</b> asks for <b>${le(r.amt)}</b>${r.note?`<br><small>${esc(r.note)}</small>`:""}</div><div class="pills"><button class="pill on" data-pay-req="${r.id}">Pay</button><button class="pill" data-no-req="${r.id}">Decline</button></div></div>`).join("")}
  <div class="svcbox">${QUICK.map(x=>tile(x)).join("")}</div>
@@ -318,7 +318,7 @@ function servicesView(){
  const big=([k,l,data])=>`<button class="bigtile" ${data}><span class="bub">${icon(I[k])}</span><span>${l}</span></button>`;
  return `${header()}<h2>Financial services</h2>
  <div class="two">${big(["wallet","Wallet details",'data-details'])}${big(["save","Savings goals",'data-savings'])}${big(["group","Osusu groups",'data-osusu'])}</div>
- <div class="four">${[["send","Send money",'data-go="send"'],["in","Request money",'data-request'],["qr","My QR code",'data-qr'],["scan","Scan to pay",'data-qr']].map(x=>tile(x)).join("")}</div>
+ <div class="four">${[["send","Send money",'data-go="send"'],["in","Request money",'data-request'],["qr","My QR code",'data-qr'],["scan","Scan to pay",'data-scan']].map(x=>tile(x)).join("")}</div>
  <div class="two">${big(["send","Pay merchant",'data-go="shop"'])}${big(["cash","Withdraw",'data-go="cash"'])}${big(["add","Add money",'data-go="add"'])}</div>
  <h3>Bill payments</h3>
  <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-schoolpay'],["ticket","Tickets",'data-bill="Ticket"']].map(x=>tile(x)).join("")}</div>`;
@@ -362,7 +362,7 @@ function render(animate=true){
 }
 function countTo(from){const el=$("#bal");if(!el||hide)return;const t0=performance.now(),to=me.bal;
  (function f(t){const p=Math.min(1,Math.max(0,(t-t0)/900)),e=1-Math.pow(1-p,3);el.textContent=le(Math.round(from+(to-from)*e));if(p<1&&el.isConnected)requestAnimationFrame(f)})(t0)}
-$("#nav").insertAdjacentHTML("beforeend",[["Home","home"],["Services","grid"],["Scan","scan"],["Analytics","chart"],["Settings","gear"]].map((n,i)=>i===2?`<button class="scanbtn" data-qr><span>${icon(I.scan)}</span>Scan</button>`:`<button data-tab="${i}">${icon(I[n[1]])}${n[0]}</button>`).join(""));
+$("#nav").insertAdjacentHTML("beforeend",[["Home","home"],["Services","grid"],["Scan","scan"],["Analytics","chart"],["Settings","gear"]].map((n,i)=>i===2?`<button class="scanbtn" data-scan><span>${icon(I.scan)}</span>Scan</button>`:`<button data-tab="${i}">${icon(I[n[1]])}${n[0]}</button>`).join(""));
 
 /* ---------- more pages ---------- */
 const tier=()=>me.verified?2:1;
@@ -506,15 +506,16 @@ $("#scrim").onclick=closeSheet;
 
 /* ---------- payments ---------- */
 const sendTabs=on=>`<div class="pills"><button type="button" class="pill ${on==="slpay"?"on":""}" data-tab="slpay">SL Pay account</button><button type="button" class="pill ${on==="momo"?"on":""}" data-tab="momo">Mobile money</button></div>`;
-function pay(kind,prefill="",choice){
+function pay(kind,prefill="",choice,fixed=0,viaQr=false){   // fixed: amount in cents asked for by a scanned QR code, locked
  const c=T[kind];let opt=choice||c.opts?.[0]||"";
  const p=page(c.title,`<form class="col" novalidate>
+  ${viaQr?`<div class="notice"><b>Scanned from a QR code.</b> Check that the name below is the person you mean to pay.${fixed?" The code asks for "+le(fixed)+".":""}${fixed>=100000?" That is a large amount, so double-check it.":""}</div>`:""}
   ${kind==="send"?sendTabs("slpay"):""}
   ${c.opts?`<div class="pills">${c.opts.map(o=>`<button type="button" class="pill ${o===opt?"on":""}" data-opt="${o}">${provider(o)}${o}</button>`).join("")}</div>`:""}
   <div>${field("to",c.to,`inputmode="numeric" placeholder="e.g. ${c.ph}" value="${esc(prefill)}"`)}<small id="who" aria-live="polite"></small></div>
   ${kind==="send"?contactsBtn():""}
-  ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
-  <div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>
+  ${field("amt","Amount (NLe)"+(fixed?" (set by the code)":""),`class="big" inputmode="decimal" placeholder="0.00"${fixed?` value="${fixed/100}" readonly`:""}`)}
+  ${fixed?"":`<div class="pills">${[20,50,100,500].map(v=>`<button type="button" class="pill" data-v="${v}">${v}</button>`).join("")}</div>`}
   <div><small>Available: ${le(me.bal)}</small>${ERR}</div><button class="btn">Continue</button></form>`);
  if(kind==="send"){p.oninput=e=>{if(e.target.id==="to")lookup()};lookup()}
  if(kind==="air"||kind==="data"){const sync=()=>{const v=$("#to").value.trim(),n=netOf(v);
@@ -621,17 +622,158 @@ async function readQr(file){
  if(window.jsQR){const s=Math.min(1,1000/Math.max(img.width,img.height)),cv=document.createElement("canvas");cv.width=img.width*s;cv.height=img.height*s;
   const x=cv.getContext("2d");x.drawImage(img,0,0,cv.width,cv.height);const d=x.getImageData(0,0,cv.width,cv.height);return window.jsQR(d.data,d.width,d.height)?.data}
 }
-function qrPage(){
- const p=page("QR pay",`<div class="qr">${qrSvg("SLPAY:"+me.phone)}</div><div style="text-align:center"><b>${esc(me.name)}</b><br><small>${me.phone}. Others scan this to pay you.</small></div>
-  <label class="btn" for="scan" style="text-align:center;margin:0;cursor:pointer">Scan a code with camera</label><input id="scan" type="file" accept="image/*" capture="environment" hidden><div class="err" aria-live="polite"></div>`);
- $("#scan").onchange=async e=>{
+/* What a code can hold. Only these are ever acted on; everything else is refused, and links are never opened.
+   person:  SLPAY:<9-digit number>            or  SLPAY:<number>?amt=<cents>  (the payee asks for a set amount)
+   fee:     https://slpay.vercel.app/#pay=<8-character fee code>   (the same link a school gives a parent) */
+const PAY_SITE="https://slpay.vercel.app/";
+const TRUSTED_HOSTS=["slpay.vercel.app","baklash14-creator.github.io"];
+const QR_FORMAT=/^SLPAY:(0\d{8})(?:\?amt=(\d{3,7}))?$/;
+function readCode(raw){
+ const v=String(raw||"").trim();
+ const m=QR_FORMAT.exec(v);
+ if(m)return{type:"person",phone:m[1],amt:m[2]?+m[2]:0};
+ if(/^[a-z][a-z0-9+.-]*:\/\//i.test(v)){
+  let u;try{u=new URL(v)}catch(e){return{type:"bad"}}
+  const f=/^#pay=([A-Za-z0-9]{8})$/.exec(u.hash),trusted=TRUSTED_HOSTS.includes(u.hostname);
+  if(u.protocol==="https:"&&trusted&&!u.username&&!u.password&&!u.port&&!u.search&&(u.pathname==="/"||u.pathname==="/Sl-pay/")&&f)return{type:"fee",code:f[1].toUpperCase()};
+  return{type:"link",host:u.hostname,lookalike:!trusted&&/sl-?pay/i.test(u.hostname)};
+ }
+ return{type:"bad"};
+}
+
+/* A picture of a code on a card, to share or save. Drawn on a canvas, so it works offline and shows no one's data but what is on it. */
+function qrCard({head,sub="",lines=[],qr,foot=""}){
+ const q=new QRLib.QRCode(-1,QRLib.level.M);q.addData(qr);q.make();
+ const n=q.getModuleCount(),cell=Math.max(2,Math.floor(480/(n+8))),qs=cell*(n+8),W=720,pad=48,font="system-ui,'Segoe UI',Helvetica,Arial,sans-serif";
+ const H=110+56+(sub?48:0)+16+qs+24+lines.length*44+(foot?70:30);
+ const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+ const fit=(t,max)=>{t=String(t);if(x.measureText(t).width<=max)return t;while(t.length>1&&x.measureText(t+"…").width>max)t=t.slice(0,-1);return t+"…"};
+ x.fillStyle="#fff";x.fillRect(0,0,W,H);
+ x.fillStyle="#064a3c";x.fillRect(0,0,W,110);
+ x.fillStyle="#fff";x.textBaseline="middle";x.textAlign="left";x.font=`800 46px ${font}`;x.fillText("SL Pay",pad,55);
+ x.textAlign="center";let y=110+56;
+ x.fillStyle="#06231d";x.font=`700 38px ${font}`;x.fillText(fit(head,W-pad*2),W/2,y-8);
+ if(sub){y+=40;x.fillStyle="#586d74";x.font=`500 28px ${font}`;x.fillText(fit(sub,W-pad*2),W/2,y-8);y+=8}
+ y+=16;
+ x.fillStyle="#06231d";const ox=(W-qs)/2+cell*4,oy=y+cell*4;
+ for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(ox+k*cell,oy+r*cell,cell,cell);
+ y+=qs+24;
+ x.font=`600 30px ${font}`;x.fillStyle="#06231d";
+ for(const l of lines){x.fillText(fit(l,W-pad*2),W/2,y+22);y+=44}
+ if(foot){x.font=`500 24px ${font}`;x.fillStyle="#586d74";x.fillText(fit(foot,W-pad*2),W/2,y+30)}
+ return new Promise(r=>c.toBlob(r,"image/png"));
+}
+async function shareCard(card,filename,title){
+ const blob=await qrCard(card);
+ if(!blob)return toast("Could not make the image.");
+ const file=new File([blob],filename,{type:"image/png"});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){
+  try{await navigator.share({files:[file],title});return}catch(e){if(e&&e.name==="AbortError")return}
+ }
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast("Image saved");
+}
+
+/* my code, optionally asking for a set amount */
+function qrPage(amt=0){
+ const code="SLPAY:"+me.phone+(amt?"?amt="+amt:"");
+ const p=page("My QR code",`<div class="qr">${qrSvg(code)}</div>
+  <div style="text-align:center"><b>${esc(me.name)}</b><br><small>${me.phone}. ${amt?"Whoever scans this pays "+le(amt)+".":"Others scan this to pay you."}</small></div>
+  <form class="col" novalidate>${field("qamt","Ask for a set amount (NLe, optional)",`class="big" inputmode="decimal" placeholder="0.00" value="${amt?amt/100:""}"`)}${ERR}<button class="btn alt">${amt?"Update QR code":"Add amount to QR code"}</button></form>
+  <button type="button" class="btn" data-share>Share or save as image</button>
+  <button type="button" class="btn alt" data-scan>Scan a code</button>`);
+ p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if("back"in d)back();
+  if("scan"in d)scanPage();
+  if("share"in d)shareCard({head:me.name,sub:me.phone+(amt?" · "+le(amt):""),qr:code,foot:"Open SL Pay and tap Scan to pay"},"SL-Pay-QR.png","Pay "+me.name+" with SL Pay")};
+ p.onsubmit=e=>{e.preventDefault();
+  const raw=$("#qamt").value.trim();if(!raw)return qrPage(0);
+  const c=cents(raw);
+  if(c<100||c>500000)return fail("Ask for NLe 1 to NLe 5,000.");
+  qrPage(c)};
+}
+
+/* school: a QR code for one fee request. It holds the same pay link the school already gives parents,
+   so a parent can scan it with SL Pay or with any phone camera. */
+function feeQrSheet(inv,school){
+ const url=PAY_SITE+"#pay="+inv.code;
+ sheet(`<h2>Fee QR code</h2><div class="qr" style="width:220px;margin:0 auto">${qrSvg(url)}</div>
+  <div class="card" style="margin-top:12px">${kv("Student",inv.student_name)}${kv("Amount",le(+inv.amount))}${kv("Fee code",inv.code)}</div>
+  <button class="btn" id="fqs" style="margin-top:16px">Share or save as image</button>
+  <button class="btn alt" style="margin-top:10px" id="fqc">Copy pay link</button>
+  <button class="btn alt" style="margin-top:10px" id="fqx">Close</button>`);
+ $("#fqs").onclick=()=>shareCard({head:school,sub:inv.student_name+" · "+le(+inv.amount),lines:["Fee code "+inv.code],qr:url,foot:"Scan with SL Pay or any phone camera to pay"},"SL-Pay-fee-"+inv.code+".png","School fees: "+inv.student_name);
+ $("#fqc").onclick=()=>copyText(url);
+ $("#fqx").onclick=closeSheet;
+}
+
+/* Live camera scanner. Uses the browser's built-in detector when there is one, jsQR otherwise. */
+let scanStream=null,scanRaf=0;
+function stopScan(){
+ cancelAnimationFrame(scanRaf);
+ if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}
+ const s=$("#scanner");if(s)s.remove();
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopScan()});
+/* Reads what the camera saw. Returns {ok:true} after opening the right payment screen, else {ok:false, warn, msg}.
+   A link is never opened from here, only described. */
+function scanned(v){
+ const c=readCode(v);
+ if(c.type==="person"){
+  if(c.phone===me.phone)return{ok:false,msg:"That is your own code. Show it to the other person instead."};
+  stopScan();pay("send",c.phone,undefined,c.amt,true);return{ok:true};
+ }
+ if(c.type==="fee"){stopScan();schoolPayPage(c.code);return{ok:true}}
+ if(c.type==="link")return{ok:false,warn:true,msg:c.lookalike
+  ?`Warning: this code pretends to be SL Pay (${c.host}) but it is NOT. Do not open it or type any details.`
+  :`Warning: this code is a web link to ${c.host}. SL Pay never asks you to pay through a link in a code. Do not open it unless you trust whoever showed it to you.`};
+ return{ok:false,msg:"That is not an SL Pay code."};
+}
+async function scanPage(){
+ if(me.frozen)return toast("Your account is frozen.");
+ stopScan();
+ const d=document.createElement("div");d.id="scanner";d.className="layer";
+ d.innerHTML=`<video playsinline muted autoplay></video><div class="scanframe" aria-hidden="true"></div>
+  <div class="scanbar"><p id="scanmsg" aria-live="polite">Point the camera at an SL Pay QR code.</p>
+  <small class="scantip">Scan only to pay. You never need to scan a code to receive money.</small>
+  <label class="btn alt" for="scanfile">Use a photo instead</label><input id="scanfile" type="file" accept="image/*" hidden>
+  <button type="button" class="btn" id="scanclose">Close</button></div>`;
+ $("#app").append(d);
+ const say=(t,warn)=>{const m=$("#scanmsg");if(m){m.textContent=t;m.classList.toggle("scanwarn",!!warn)}};
+ $("#scanclose").onclick=stopScan;
+ $("#scanfile").onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   let v;try{v=await readQr(f)}catch(x){}
   e.target.value="";
-  const m=/^SLPAY:(0\d{8})$/.exec(v||"");
-  if(!m)return fail("No SL Pay code found. Take a clearer photo.");
-  pay("send",m[1]);
+  const r=scanned(v);
+  if(!r.ok)say(v?r.msg:"No code found in that photo. Take a clearer one.",r.warn);
  };
+ if(!navigator.mediaDevices?.getUserMedia)return say("This browser cannot open the camera. Use a photo instead.");
+ let stream;
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280}},audio:false})}
+ catch(err){return say(err&&err.name==="NotAllowedError"?"The camera is blocked. Allow it in your browser settings, or use a photo.":"No camera found. Use a photo instead.")}
+ if(!$("#scanner")){stream.getTracks().forEach(t=>t.stop());return}   // closed while waiting for permission
+ scanStream=stream;
+ const v=$("#scanner video");v.srcObject=stream;try{await v.play()}catch(e){}
+ let det=null;try{if("BarcodeDetector"in window)det=new BarcodeDetector({formats:["qr_code"]})}catch(e){}
+ const cv=document.createElement("canvas"),cx=cv.getContext("2d",{willReadFrequently:true});
+ let last=0,seen="";
+ const tick=async t=>{
+  if(!$("#scanner"))return;
+  if(t-last>120&&v.readyState>=2&&v.videoWidth){
+   last=t;let val;
+   try{
+    if(det){const r=await det.detect(v);val=r[0]&&r[0].rawValue}
+    else if(window.jsQR){const s=Math.min(1,640/v.videoWidth);cv.width=Math.round(v.videoWidth*s);cv.height=Math.round(v.videoHeight*s);
+     cx.drawImage(v,0,0,cv.width,cv.height);const im=cx.getImageData(0,0,cv.width,cv.height);val=window.jsQR(im.data,im.width,im.height)?.data}
+   }catch(e){if(det){det=null}}   // detector refused: fall back to jsQR on the next frame
+   if(val&&val!==seen){
+    const r=scanned(val);if(r.ok)return;
+    seen=val;say(r.msg,r.warn);
+   }
+  }
+  scanRaf=requestAnimationFrame(tick)};
+ scanRaf=requestAnimationFrame(tick);
 }
 
 /* ---------- deposit from a mobile money number (Monime) ---------- */
@@ -748,7 +890,9 @@ function schoolPayPage(prefill=""){
  const p=page("Pay school fees",`<form class="col" novalidate>
   <small>Type the code from the school. It has 8 letters and numbers.</small>
   ${field("scode","Fee code",`maxlength="8" autocapitalize="characters" placeholder="e.g. K7M2QX9P" value="${esc(prefill)}"`)}
-  <div id="sinfo" aria-live="polite"></div>${ERR}<button class="btn" id="snext" disabled>Continue</button></form>`);
+  <div id="sinfo" aria-live="polite"></div>${ERR}<button class="btn" id="snext" disabled>Continue</button>
+  <button type="button" class="btn alt" data-scan>Scan the school's QR code</button></form>`);
+ p.addEventListener("click",e=>{if(e.target.closest("[data-scan]"))scanPage()});
  let inv=null,seq=0;
  const look=async()=>{
   const code=$("#scode").value.trim().toUpperCase();inv=null;$("#snext").disabled=true;
@@ -826,7 +970,7 @@ const fill=n=>({alerts:[],test_invoices:[],...n,keys:(n.keys||[]).map(k=>({test:
   <h3>Connect your system</h3>
   <div class="card"><small>API address</small><b style="word-break:break-all">${esc(API_BASE)}</b><div class="pills"><button type="button" class="pill" data-copy="${esc(API_BASE)}">Copy</button><a class="pill" href="${DOCS}" target="_blank" rel="noopener">Read the guide</a></div></div>
   <h3>Latest fee requests</h3>
-  ${S.invoices.slice(0,15).map(i=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(i.student_name)}</b><br><small>${esc(i.student_id)} · code ${esc(i.code)}${i.description?" · "+esc(i.description):""}</small></span><span class="end"><span class="money">${amt(i.amount)}</span><small class="${i.status==="paid"?"ok":""}">${i.status==="paid"?"Paid "+when(i.paid_at):i.status==="cancelled"?"Cancelled":"Waiting"}</small></span></div></div>`).join("")||"<small>Nothing yet. Fee requests made by your system show here.</small>"}
+  ${S.invoices.slice(0,15).map(i=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(i.student_name)}</b><br><small>${esc(i.student_id)} · code ${esc(i.code)}${i.description?" · "+esc(i.description):""}</small></span><span class="end"><span class="money">${amt(i.amount)}</span><small class="${i.status==="paid"?"ok":""}">${i.status==="paid"?"Paid "+when(i.paid_at):i.status==="cancelled"?"Cancelled":"Waiting"}</small>${i.status==="pending"?`<button type="button" class="pill" data-feeqr="${esc(i.code)}">QR code</button>`:""}</span></div></div>`).join("")||"<small>Nothing yet. Fee requests made by your system show here.</small>"}
   ${S.invoices.length>15?"<small>Open Students for totals per student.</small>":""}`};
 
  const requests=()=>`<div class="pills"><button type="button" class="pill${R.errors?"":" on"}" data-rf="all">All calls</button><button type="button" class="pill${R.errors?" on":""}" data-rf="err">Errors only</button><button type="button" class="pill" data-refresh>Refresh</button></div>
@@ -920,6 +1064,7 @@ const fill=n=>({alerts:[],test_invoices:[],...n,keys:(n.keys||[]).map(k=>({test:
   if(d.rf){R.errors=d.rf==="err";await loadReq(true);if(tab==="requests")$("#stab").innerHTML=requests();return}
   if("refresh"in d){await loadReq(true);if(tab==="requests")$("#stab").innerHTML=requests();return}
   if("more"in d){b.disabled=true;await loadReq(false);if(tab==="requests")$("#stab").innerHTML=requests();return}
+  if(d.feeqr){const i=S.invoices.find(x=>x.code===d.feeqr);if(i)feeQrSheet(i,s.name);return}
   if(d.req){const q=R.rows.find(x=>String(x.id)===d.req);if(q)reqSheet(q);return}
   if(d.resend){b.disabled=true;const r=await server({action:"school_resend",id:d.resend},true);
    if(r.signout)return expire();if(r.error){b.disabled=false;return fail(r.error)}
@@ -976,6 +1121,7 @@ $("#app").addEventListener("click",e=>{
  if(d.bill)pay("bill","",d.bill);
  if(d.tab){tab=+d.tab;render();refresh()}
  if("qr"in d)qrPage();
+ if("scan"in d)scanPage();
  if("hide"in d){hide=!hide;render(false)}
  if("details"in d)detailsPage();
  if("savings"in d)savingsPage();
