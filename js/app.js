@@ -306,6 +306,7 @@ async function agentPage(){
   <div class="qr" style="width:200px;margin:0 auto">${qrSvg(agentQr(a.agent_code))}</div>
   <small style="text-align:center;display:block">Customers ask for cash in or cash out with this code. You see their request below.</small>
   <small style="text-align:center;display:block">Agent wallet: ${le(me.bal)}. Cash in pays customers from this wallet.</small>
+  ${a.commission_total!=null?`<small style="text-align:center;display:block">Commission earned: ${le(a.commission_today)} in the last 24 hours, ${le(a.commission_total)} in total.</small>`:""}
   ${off?"":`<h3>Waiting requests</h3><div id="areq" class="col"><small>Loading…</small></div>`}
   <button type="button" class="btn" data-copycode>Copy agent code</button>
   <button type="button" class="btn alt" data-shareagent>Share or save as image</button>`);
@@ -333,7 +334,7 @@ function agentConfirm(q,done){
   const r=await server({action:"agent_confirm",id:q.id,pin},true);
   if(r.signout){closePin();expire();return}
   if(r.error)return r.error;
-  await act("state");closePin();toast("Done. "+(q.kind==="out"?"Cash out":"Cash in")+" "+le(q.amount));done()},true);
+  await act("state");closePin();toast("Done. "+(q.kind==="out"?"Cash out":"Cash in")+" "+le(q.amount)+(r.commission>0?". You earned "+le(r.commission)+" commission.":""));done()},true);
 }
 /* customer: cash out or cash in through an agent code */
 function agentCashPage(kind="out"){
@@ -802,6 +803,7 @@ async function shareImage(blob,filename,title){
 function receiptKind(t){
  if(/^Cash out, agent/i.test(t.title))return["Agent cash out","out"];
  if(/^Cash in, agent/i.test(t.title))return["Agent cash in","in"];
+ if(/^Agent commission/i.test(t.title))return["Agent commission","in"];
  return[isIn(t)?"Money in":"Money out",isIn(t)?"in":"out"];
 }
 function receiptCard(t){

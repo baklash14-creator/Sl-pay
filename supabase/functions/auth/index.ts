@@ -391,6 +391,19 @@ Deno.serve(async (req) => {
     }
     if (b.action === "withdraw_check") return reply(await withdrawCheck(uid));
 
+    // agents: your own agent code, cash in / cash out with an agent, and (admin only) making someone an agent
+    if (b.action === "agent_info") return reply({ agent: await rpc("slp_my_agent", { p_user: uid }) });
+    if (b.action === "agent_lookup") return reply(await rpc("slp_agent_lookup", { p_code: s("code") }));
+    if (b.action === "agent_request") return reply(await rpc("slp_agent_request", { uid, p_code: s("code"), p_kind: s("kind"), p_amount: Math.round(Number(b.amount) || 0), p_pin: s("pin") }));
+    if (b.action === "agent_pending") return reply(await rpc("slp_agent_pending", { uid }));
+    if (b.action === "agent_confirm") return reply(await rpc("slp_agent_confirm", { uid, p_id: s("id"), p_pin: s("pin") }));
+    if (b.action === "agent_cancel") return reply(await rpc("slp_agent_cancel", { uid, p_id: s("id") }));
+    if (b.action === "agent_make") {
+      const { data: me } = await admin.from("profiles").select("is_admin").eq("id", uid).single();
+      if (!me?.is_admin) return reply({ error: "Admins only." });
+      return reply(await rpc("slp_make_agent", { p_phone: s("phone"), p_shop: s("shop") }));
+    }
+
     // school fees: the owner side (register, keys, webhook) and the parent side (look up a code, pay it)
     if (b.action === "school_state") return reply(await rpc("slp_school_state", { uid }));
     if (b.action === "school_create") return reply(await rpc("slp_school_create", { uid, p_name: s("name") }));
