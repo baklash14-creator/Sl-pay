@@ -282,8 +282,47 @@ async function adminPage(args){
  <div class="card"><b>Transactions, last 7 days</b><div class="chart">${a.days.map(d=>`<div><small>${d.n}</small><i style="height:${d.n/top*70}%"></i><small>${new Date(d.d).toLocaleDateString("en-GB",{weekday:"short"})}</small></div>`).join("")}</div></div>
  <h3>Messages</h3>${a.messages.map(m=>`<div class="card"><b>${esc(m.name)}</b><small>${esc(m.contact)}</small><span>${esc(m.message)}</span></div>`).join("")||"<small>No messages yet.</small>"}
  <h3>Users</h3>${a.people.map(u=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(u.name)}</b><br><small>${u.phone}${u.frozen?", frozen":""}</small></span><span class="money">${le(u.balance)}</span></div>
-  <div class="pills"><button type="button" class="pill" data-freeze="${u.phone}">${u.frozen?"Unfreeze":"Freeze"}</button></div></div>`).join("")}`);
- p.onclick=e=>{if(e.target.closest("[data-back]"))return back();const b=e.target.closest("[data-freeze]");if(b){b.disabled=true;adminPage({to:b.dataset.freeze})}};
+  <div class="pills"><button type="button" class="pill" data-freeze="${u.phone}">${u.frozen?"Unfreeze":"Freeze"}</button><button type="button" class="pill" data-mkagent="${u.phone}">Make agent</button></div></div>`).join("")}`);
+ p.onclick=e=>{if(e.target.closest("[data-back]"))return back();const m=e.target.closest("[data-mkagent]");if(m)return makeAgentSheet(m.dataset.mkagent);const b=e.target.closest("[data-freeze]");if(b){b.disabled=true;adminPage({to:b.dataset.freeze})}};
+}
+
+/* ---------- agents: every agent has an agent code ---------- */
+const agentQr=code=>"SLPAYAGENT:"+code;
+async function agentPage(){
+ page("Agent",`<small>Loading…</small>`);
+ const r=await server({action:"agent_info"},true);
+ if(r.signout)return expire();
+ if(r.error)return toast(r.error);
+ if(!me)return;
+ const a=r.agent;
+ if(!a){
+  const p=page("Agent",`<div class="card"><b>You are not an agent</b><p>An agent helps people put cash into SL Pay and take cash out. Every agent has their own agent code. To become an agent, ask the SL Pay team. When you are approved, your code shows here.</p></div>`);
+  p.onclick=e=>{if(e.target.closest("[data-back]"))back()};
+  return;
+ }
+ const off=a.status!=="active";
+ const p=page("Agent",`<div class="card" style="text-align:center"><small>Your agent code</small><div class="amt" style="letter-spacing:.06em">${esc(a.agent_code)}</div><small>${esc(a.shop)} · ${off?"Suspended":"Active"}</small></div>
+  ${off?`<div class="card"><b>Your agent account is suspended</b><small>Customers cannot use your code until the SL Pay team turns it on again.</small></div>`:""}
+  <div class="qr" style="width:200px;margin:0 auto">${qrSvg(agentQr(a.agent_code))}</div>
+  <small style="text-align:center;display:block">Customers give you cash and tell you their number, or you give them this code.</small>
+  <button type="button" class="btn" data-copycode>Copy agent code</button>
+  <button type="button" class="btn alt" data-shareagent>Share or save as image</button>`);
+ p.onclick=e=>{
+  if(e.target.closest("[data-back]"))return back();
+  if(e.target.closest("[data-copycode]"))return copyText(a.agent_code);
+  if(e.target.closest("[data-shareagent]"))shareCard({head:a.shop,sub:me.name,lines:["Agent code "+a.agent_code],qr:agentQr(a.agent_code),foot:"SL Pay agent"},"SL-Pay-agent-"+a.agent_code+".png","SL Pay agent "+a.agent_code)};
+}
+/* admin only: make a user an agent. The server checks the admin again. */
+function makeAgentSheet(phone){
+ sheet(`<h2>Make agent</h2><small>${esc(phone)}</small><form class="col" novalidate>${field("ashop","Shop name",`maxlength="60" placeholder="e.g. Aminata Shop"`)}${ERR}<button class="btn">Make agent</button></form><button class="btn alt" style="margin-top:10px" id="close">Cancel</button>`);
+ $("#close").onclick=closeSheet;
+ $("#sheet form").onsubmit=async e=>{e.preventDefault();
+  const shop=$("#ashop").value.trim();if(shop.length<2)return fail("Enter the shop name.");
+  const b=e.target.querySelector(".btn");b.disabled=true;
+  const r=await server({action:"agent_make",phone,shop},true);
+  if(r.signout)return expire(r.error);
+  if(r.error){b.disabled=false;return fail(r.error)}
+  closeSheet();toast("Agent code "+r.agent_code)};
 }
 
 /* ---------- home tabs ---------- */
@@ -341,7 +380,7 @@ function settingsView(){
  return `${header()}<h2>Settings</h2>
  <div class="card" style="flex-direction:row;align-items:center"><label for="photo" class="photo">${avatar()}<small>Change</small></label><input type="file" id="photo" accept="image/*" hidden><span style="min-width:0"><b>${esc(me.name)}</b><br><small>+232 ${me.phone.slice(1)}${me.alias?" · @"+esc(me.alias):""}</small></span></div>
  <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("user","Invite friends","data-invitefriends")}${setRow("lock","Update PIN code",'data-change="pin"')}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
- <small class="grp">General</small><div class="list">${setRow("school","School payments","data-school")}${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
+ <small class="grp">General</small><div class="list">${setRow("user","Agent","data-agentpage")}${setRow("school","School payments","data-school")}${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
  <div class="list">${setRow("out","Log out","data-logout")}</div>`;
 }
 const VIEWS=[homeView,servicesView,null,analyticsView,settingsView];
@@ -373,8 +412,9 @@ function historyPage(){
 }
 function receipt(id){
  const t=me.tx.find(x=>x.id===id);
- sheet(`<div class="top"><h2 style="flex:1">Receipt</h2></div>${kv("Details",t.title)}${kv("Amount",le(t.amt))}${kv("Fee",le(t.fee))}${kv("Date",when(t.at))}${kv("Reference",t.id)}<button class="btn" style="margin-top:16px" id="shr">Share receipt</button><button class="btn alt" style="margin-top:10px" id="close">Close</button>`);
+ sheet(`<div class="top"><h2 style="flex:1">Receipt</h2></div>${kv("Details",t.title)}${kv("Amount",le(t.amt))}${kv("Fee",le(t.fee))}${kv("Date",when(t.at))}${kv("Reference",t.id)}<button class="btn" style="margin-top:16px" id="shi">Share or save as image</button><button class="btn alt" style="margin-top:10px" id="shr">Share as text</button><button class="btn alt" style="margin-top:10px" id="close">Close</button>`);
  $("#close").onclick=closeSheet;
+ $("#shi").onclick=async()=>shareImage(await receiptCard(t),"SL-Pay-receipt-"+String(t.id).replace(/[^\w-]/g,"")+".png","SL Pay receipt");
  $("#shr").onclick=()=>shareText(`SL Pay receipt\n${t.title}\nAmount: ${le(t.amt)}\nFee: ${le(t.fee)}\nDate: ${when(t.at)}\nReference: ${t.id}`);
 }
 function savingsPage(){
@@ -663,8 +703,8 @@ function qrCard({head,sub="",lines=[],qr,foot=""}){
  if(foot){x.font=`500 24px ${font}`;x.fillStyle="#586d74";x.fillText(fit(foot,W-pad*2),W/2,y+30)}
  return new Promise(r=>c.toBlob(r,"image/png"));
 }
-async function shareCard(card,filename,title){
- const blob=await qrCard(card);
+async function shareCard(card,filename,title){return shareImage(await qrCard(card),filename,title)}
+async function shareImage(blob,filename,title){
  if(!blob)return toast("Could not make the image.");
  const file=new File([blob],filename,{type:"image/png"});
  if(navigator.canShare&&navigator.canShare({files:[file]})){
@@ -672,6 +712,43 @@ async function shareCard(card,filename,title){
  }
  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast("Image saved");
+}
+
+/* A receipt as a picture, to share or save. Same idea as the QR card: drawn on a canvas, works offline.
+   Agent cash in and cash out get their own heading so the customer and the agent can both keep proof. */
+function receiptKind(t){
+ if(/^Cash out, agent/i.test(t.title))return["Agent cash out","out"];
+ if(/^Cash in, agent/i.test(t.title))return["Agent cash in","in"];
+ return[isIn(t)?"Money in":"Money out",isIn(t)?"in":"out"];
+}
+function receiptCard(t){
+ const[kind,dir]=receiptKind(t),W=720,pad=48,font="system-ui,'Segoe UI',Helvetica,Arial,sans-serif";
+ const agent=(t.title.match(/^Cash (?:in|out), agent\s*(.*)$/i)||[])[1]||"";
+ const rows=[["Type",kind],[agent?"Agent":"Details",agent||t.title],["Amount",le(t.amt)],["Fee",le(t.fee)],
+  ["Date",new Date(t.at).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})],
+  [dir==="in"?"Received by":"Paid by",me.name],["Phone",me.phone]];
+ const c=document.createElement("canvas"),x=c.getContext("2d"),H=110+170+rows.length*72+170;c.width=W;c.height=H;
+ const fit=(v,max)=>{v=String(v);if(x.measureText(v).width<=max)return v;while(v.length>1&&x.measureText(v+"…").width>max)v=v.slice(0,-1);return v+"…"};
+ x.fillStyle="#fff";x.fillRect(0,0,W,H);
+ x.fillStyle="#064a3c";x.fillRect(0,0,W,110);
+ x.fillStyle="#fff";x.textBaseline="middle";x.textAlign="left";x.font=`800 46px ${font}`;x.fillText("SL Pay",pad,55);
+ x.textAlign="right";x.font=`600 28px ${font}`;x.fillText("Receipt",W-pad,55);
+ x.textAlign="center";
+ x.fillStyle=dir==="in"?"#00935a":"#06231d";x.font=`800 74px ${font}`;x.fillText(fit(le(t.amt),W-pad*2),W/2,110+82);
+ x.fillStyle="#586d74";x.font=`600 28px ${font}`;x.fillText(kind+" · Successful",W/2,110+142);
+ let y=110+170;
+ x.strokeStyle="#e0eae7";x.lineWidth=2;
+ for(const[k,v]of rows){
+  x.beginPath();x.moveTo(pad,y);x.lineTo(W-pad,y);x.stroke();
+  x.textAlign="left";x.fillStyle="#586d74";x.font=`500 26px ${font}`;x.fillText(k,pad,y+36);
+  x.textAlign="right";x.fillStyle="#06231d";x.font=`600 28px ${font}`;x.fillText(fit(v,W-pad*2-170),W-pad,y+36);
+  y+=72}
+ x.beginPath();x.moveTo(pad,y);x.lineTo(W-pad,y);x.stroke();
+ x.textAlign="center";x.fillStyle="#586d74";x.font=`500 24px ${font}`;
+ x.fillText("Reference",W/2,y+40);
+ x.fillStyle="#06231d";x.font=`700 30px ${font}`;x.fillText(fit(t.id,W-pad*2),W/2,y+82);
+ x.fillStyle="#586d74";x.font=`500 21px ${font}`;x.fillText("Keep this receipt. Quote the reference if there is a problem.",W/2,y+126);
+ return new Promise(r=>c.toBlob(r,"image/png"));
 }
 
 /* my code, optionally asking for a set amount */
@@ -1135,6 +1212,7 @@ $("#app").addEventListener("click",e=>{
  if("invitefriends"in d)shareText(INVITE);
  if("forgotpin"in d)forgotPin();
  if("admin"in d)adminPage();
+ if("agentpage"in d)agentPage();
  if("school"in d)schoolPage();
  if("schoolpay"in d)schoolPayPage();
  if(d.legal)legalPage(d.legal);
