@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Approve terminal | SL Pay</title>
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#f5f8f7;--card:#fff;--ink:#071b24;--mute:#586d74;--line:#e0eae7;--green:#00935a;--red:#d23f45}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1517;--card:#122326;--ink:#e8f2ef;--mute:#9db3ad;--line:#23383b}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,Segoe UI,Roboto,sans-serif;padding:16px}
+main{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px}
+h1{font-size:20px;margin:0 0 6px}p{margin:8px 0;color:var(--mute)}
+.code{font-size:30px;font-weight:800;letter-spacing:4px;text-align:center;margin:14px 0;color:var(--ink)}
+label{display:block;font-size:13px;color:var(--mute);margin:14px 0 4px}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:transparent;color:var(--ink)}
+button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:12px;font:inherit;font-weight:700;background:var(--green);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line);margin-top:10px}
+button:disabled{opacity:.6}.err{color:var(--red);min-height:1.3em;margin-top:10px;font-size:14px}.ok{color:var(--green);font-weight:700}
+.big{font-size:44px;text-align:center}
+</style>
+</head>
+<body>
+<main id="m"><p>Loading...</p></main>
+<script>
+// Public settings. The anon key is meant to be in the browser; the database only allows what its functions allow.
+const CONFIG={url:"https://iorqovtgrpqfsoramdfo.supabase.co",
+ key:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlvcnFvdnRncnBxZnNvcmFtZGZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2ODg2MjUsImV4cCI6MjExMjI2NDYyNX0.4_lbzwL_2ACo7yyQ18X-CjC51ZX12n86EJc55jX_1tY"};
+const $=s=>document.querySelector(s), m=$("#m");
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const code=((/[#?&]code=([A-Za-z0-9-]{8,9})/.exec(location.hash+location.search)||[])[1]||"").toUpperCase().replace(/^(.{4})-?(.{4})$/,"$1-$2");
+try{history.replaceState(null,"",location.pathname)}catch(e){}
+let session=null;try{session=JSON.parse(localStorage.getItem("slpay.session"))}catch(e){}
+const saveSession=s=>{session=s;try{s?localStorage.setItem("slpay.session",JSON.stringify(s)):localStorage.removeItem("slpay.session")}catch(e){}};
+async function post(path,body,tok){
+ try{const r=await fetch(CONFIG.url+path,{method:"POST",headers:{apikey:CONFIG.key,Authorization:"Bearer "+(tok||CONFIG.key),"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({}));return r.ok?d:{error:"Something went wrong. Please try again.",status:r.status}}
+ catch(e){return{error:"No internet connection. Try again."}}}
+async function token(){
+ if(!session)return null;
+ if(session.expires_at*1000<Date.now()+60000){
+  const r=await post("/auth/v1/token?grant_type=refresh_token",{refresh_token:session.refresh_token});
+  if(r.access_token)saveSession({access_token:r.access_token,refresh_token:r.refresh_token,expires_at:r.expires_at});else{saveSession(null);return null}}
+ return session.access_token}
+const server=async body=>post("/functions/v1/auth",body,await token());
+const done=(icon,title,text)=>{m.innerHTML=`<div class="big">${icon}</div><h1 style="text-align:center">${title}</h1><p style="text-align:center">${text}</p>`};
+
+async function start(){
+ if(!code)return done("?","No code","Open the link shown in your terminal, or run <b>node slpay.mjs login</b> again.");
+ if(!(await token()))return signin();
+ const r=await server({action:"cli_lookup",code});
+ if(r.signout||(r.error&&/sign in/i.test(r.error))){saveSession(null);return signin()}
+ if(r.error)return done("!","Cannot approve",esc(r.error));
+ confirm(r)}
+
+function signin(msg){
+ m.innerHTML=`<h1>Sign in to approve</h1><p>Use your SL Pay account, the one that owns the school.</p>
+ <form id="f" novalidate><label for="i">Phone number or email</label><input id="i" autocomplete="username" required>
+ <label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required>
+ <div class="err" id="e">${msg?esc(msg):""}</div><button id="b">Sign in</button></form>`;
+ $("#f").onsubmit=async ev=>{ev.preventDefault();const b=$("#b");b.disabled=true;
+  const r=await post("/functions/v1/auth",{action:"signin",ident:$("#i").value.trim(),password:$("#p").value});
+  if(r.session){saveSession(r.session);return start()}
+  b.disabled=false;$("#e").textContent=r.error||"Could not sign in."}}
+
+function confirm(r){
+ m.innerHTML=`<h1>Allow terminal access?</h1><p>A terminal window wants to connect to <b>${esc(r.school)}</b> to see its API requests and manage fee requests.</p>
+ <div class="code">${esc(r.code)}</div>
+ <p>Only allow it if this is the same code shown in your terminal and you started it yourself.</p>
+ <form id="f" novalidate><label for="n">Your 4-digit PIN</label><input id="n" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="PIN">
+ <div class="err" id="e"></div><button id="a">Allow</button><button type="button" class="alt" id="d">Deny</button></form>`;
+ $("#d").onclick=()=>done("&#10005;","Not allowed","You can close this page. The code expires in a few minutes.");
+ $("#f").onsubmit=async ev=>{ev.preventDefault();const pin=$("#n").value.trim();
+  if(!/^\d{4}$/.test(pin))return $("#e").textContent="Enter your 4 digits.";
+  const b=$("#a");b.disabled=true;
+  const d=await server({action:"cli_decide",code:r.code,pin,allow:true});
+  if(d.signout){saveSession(null);return signin("Please sign in again.")}
+  if(d.error){b.disabled=false;$("#n").value="";return $("#e").textContent=d.error}
+  done("&#10003;","Allowed","Go back to your terminal. It will log in by itself. You can close this page.")}}
+start();
+</script>
+</body>
+</html>
