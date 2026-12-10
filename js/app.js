@@ -304,13 +304,95 @@ async function agentPage(){
  const p=page("Agent",`<div class="card" style="text-align:center"><small>Your agent code</small><div class="amt" style="letter-spacing:.06em">${esc(a.agent_code)}</div><small>${esc(a.shop)} · ${off?"Suspended":"Active"}</small></div>
   ${off?`<div class="card"><b>Your agent account is suspended</b><small>Customers cannot use your code until the SL Pay team turns it on again.</small></div>`:""}
   <div class="qr" style="width:200px;margin:0 auto">${qrSvg(agentQr(a.agent_code))}</div>
-  <small style="text-align:center;display:block">Customers give you cash and tell you their number, or you give them this code.</small>
+  <small style="text-align:center;display:block">Customers ask for cash in or cash out with this code. You see their request below.</small>
+  <small style="text-align:center;display:block">Agent wallet: ${le(me.bal)}. Cash in pays customers from this wallet.</small>
+  ${off?"":`<h3>Waiting requests</h3><div id="areq" class="col"><small>Loading…</small></div>`}
   <button type="button" class="btn" data-copycode>Copy agent code</button>
   <button type="button" class="btn alt" data-shareagent>Share or save as image</button>`);
  p.onclick=e=>{
   if(e.target.closest("[data-back]"))return back();
   if(e.target.closest("[data-copycode]"))return copyText(a.agent_code);
+  const cf=e.target.closest("[data-aconf]");
+  if(cf){const q=agentReqs.find(x=>x.id===cf.dataset.aconf);if(q)agentConfirm(q,()=>loadAgentReqs(p))}
   if(e.target.closest("[data-shareagent]"))shareCard({head:a.shop,sub:me.name,lines:["Agent code "+a.agent_code],qr:agentQr(a.agent_code),foot:"SL Pay agent"},"SL-Pay-agent-"+a.agent_code+".png","SL Pay agent "+a.agent_code)};
+ p.dataset.name="agentpage";
+ if(!off){loadAgentReqs(p);const t=setInterval(()=>{if(!p.isConnected||p.dataset.name!=="agentpage"||p.classList.contains("off"))return clearInterval(t);if(!onPin)loadAgentReqs(p)},6000)}
+}
+let agentReqs=[];
+async function loadAgentReqs(p){
+ const r=await server({action:"agent_pending"},true);
+ if(r.signout)return expire();
+ const box=$("#areq");if(!box||r.error||!p.isConnected)return;
+ agentReqs=r.incoming||[];
+ box.innerHTML=agentReqs.map(q=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${q.kind==="out"?"Cash out":"Cash in"} · ${le(q.amount)}</b><br><small>${esc(q.name)} · ${esc(q.phone)}</small></span></div>
+  <small>${q.kind==="out"?"Give the customer "+le(q.amount)+" in cash, then confirm. The money is already held and goes to your wallet.":"Take "+le(q.amount)+" in cash from the customer, then confirm. The money comes out of your wallet."}</small>
+  <button type="button" class="btn" data-aconf="${q.id}">${q.kind==="out"?"I gave the cash, confirm":"I got the cash, confirm"}</button></div>`).join("")||"<small>No requests waiting.</small>";
+}
+function agentConfirm(q,done){
+ askPin("Enter your PIN",(q.kind==="out"?"Confirm cash out ":"Confirm cash in ")+le(q.amount)+" for "+q.name,async pin=>{
+  const r=await server({action:"agent_confirm",id:q.id,pin},true);
+  if(r.signout){closePin();expire();return}
+  if(r.error)return r.error;
+  await act("state");closePin();toast("Done. "+(q.kind==="out"?"Cash out":"Cash in")+" "+le(q.amount));done()},true);
+}
+/* customer: cash out or cash in through an agent code */
+function agentCashPage(kind="out"){
+ let agent=null,seq=0;
+ const p=page("Cash with an agent",`<form class="col" novalidate>
+  <div class="pills"><button type="button" class="pill ${kind==="out"?"on":""}" data-ak="out">Cash out</button><button type="button" class="pill ${kind==="in"?"on":""}" data-ak="in">Cash in</button></div>
+  <small>${kind==="out"?"Take cash from an agent. Your money is held until the agent confirms, then it goes to the agent. If nothing happens in 15 minutes it comes back.":"Give cash to an agent. When the agent confirms, the money is added to your wallet."}</small>
+  <div>${field("acode","Agent code",`maxlength="8" autocapitalize="characters" placeholder="e.g. AG482910"`)}<small id="ainfo" aria-live="polite"></small></div>
+  ${field("amt","Amount (NLe)",`class="big" inputmode="decimal" placeholder="0.00"`)}
+  <div><small>Available: ${le(me.bal)}</small>${ERR}</div><button class="btn" id="anext" disabled>Continue</button></form>`);
+ p.onclick=e=>{if(e.target.closest("[data-back]"))return back();const b=e.target.closest("[data-ak]");if(b)agentCashPage(b.dataset.ak)};
+ p.oninput=async e=>{if(e.target.id!=="acode")return;
+  e.target.value=e.target.value.toUpperCase();agent=null;$("#anext").disabled=true;
+  const code=e.target.value.trim();if(!/^AG\d{6}$/.test(code)){$("#ainfo").textContent="";return}
+  const n=++seq,r=await server({action:"agent_lookup",code},true);
+  if(n!==seq||!$("#ainfo"))return;if(r.signout)return expire();
+  if(r.error){$("#ainfo").innerHTML=`<span class="bad">${esc(r.error)}</span>`;return}
+  agent=r;$("#ainfo").textContent=r.shop+" · "+r.name;$("#anext").disabled=false};
+ p.onsubmit=e=>{e.preventDefault();
+  const amt=cents($("#amt").value);
+  if(!agent)return fail("Enter a valid agent code.");
+  if(me.frozen)return fail("Your account is frozen.");
+  if(amt<100)return fail("Enter an amount of at least NLe 1.");
+  if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Confirm your email in Settings.");
+  if(kind==="out"&&amt>me.bal)return fail("Not enough balance.");
+  document.activeElement.blur();
+  sheet(`<h2>Confirm</h2>${kv("Details",(kind==="out"?"Cash out with ":"Cash in with ")+agent.shop)}${kv("Agent",agent.name)}${kv("Agent code",agent.agent_code)}${kv("Amount",le(amt))}${kv("Fee",le(0))}
+   <small>${kind==="out"?"The agent gives you cash after confirming. Only pay an agent you can see.":"Hand the cash to the agent only after you send this request."}</small>
+   <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
+  $("#cancel").onclick=closeSheet;
+  $("#ok").onclick=()=>askPin("Enter your PIN","Approve "+le(amt),async pin=>{
+   const old=me.bal,r=await server({action:"agent_request",code:agent.agent_code,kind,amount:amt,pin},true);
+   if(r.signout){closePin();expire();return}
+   if(r.error)return r.error;
+   await act("state");closePin();closeSheet();agentWaitPage(r,old)},true);
+ };
+}
+function agentWaitPage(req,old){
+ const out=req.kind==="out",title=(out?"Cash out, agent ":"Cash in, agent ")+req.agent_code;
+ const p=page("Waiting for the agent",`<div class="card">${kv("Agent",req.shop)}${kv("Agent code",req.agent_code)}${kv("Type",out?"Cash out":"Cash in")}${kv("Amount",le(req.amount))}</div>
+  <small>${out?"Show this screen to the agent. When the agent confirms, they give you the cash.":"Give the cash to the agent. They confirm when they have it."}</small>
+  <div class="waiting" role="status"><div class="spinner"></div><span id="wstate">Waiting for the agent to confirm…</span></div>
+  <button type="button" class="btn alt" id="acancel">Cancel request</button>`);
+ const mine=p.dataset.name="await-"+req.id,open=()=>me&&p.dataset.name===mine&&!p.classList.contains("off");
+ p.onclick=e=>{if(e.target.closest("[data-back]")){p.dataset.name="";back()}};
+ $("#acancel").onclick=async()=>{const b=$("#acancel");b.disabled=true;
+  const r=await server({action:"agent_cancel",id:req.id},true);
+  if(r.signout)return expire();
+  if(r.error){b.disabled=false;return toast(r.error)}
+  p.dataset.name="";await act("state");back();if(me)render(false);toast(out?"Cancelled. Your money is back.":"Cancelled.")};
+ const poll=async()=>{
+  if(!open())return;
+  const r=await server({action:"agent_pending"},true);
+  if(!open())return;if(r.signout)return expire();
+  const q=(r.mine||[]).find(x=>x.id===req.id);
+  if(q&&q.status==="done"){p.dataset.name="";await act("state");return complete(title,req.amount,old)}
+  if(!q||q.status==="cancelled"||q.status==="expired"){p.dataset.name="";await act("state");$("#wstate").textContent=out?"This request ended. Your money is back in your wallet.":"This request ended.";const sp=p.querySelector(".waiting .spinner");if(sp)sp.remove();$("#acancel").remove();if(me)render(false);return}
+  setTimeout(poll,4000)};
+ setTimeout(poll,3000);
 }
 /* admin only: make a user an agent. The server checks the admin again. */
 function makeAgentSheet(phone){
@@ -358,6 +440,7 @@ function servicesView(){
  return `${header()}<h2>Financial services</h2>
  <div class="two">${big(["wallet","Wallet details",'data-details'])}${big(["save","Savings goals",'data-savings'])}${big(["group","Osusu groups",'data-osusu'])}</div>
  <div class="four">${[["send","Send money",'data-go="send"'],["in","Request money",'data-request'],["qr","My QR code",'data-qr'],["scan","Scan to pay",'data-scan']].map(x=>tile(x)).join("")}</div>
+ <div class="two">${big(["cash","Cash with an agent",'data-agentcash'])}</div>
  <div class="two">${big(["send","Pay merchant",'data-go="shop"'])}${big(["cash","Withdraw",'data-go="cash"'])}${big(["add","Add money",'data-go="add"'])}</div>
  <h3>Bill payments</h3>
  <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-schoolpay'],["ticket","Tickets",'data-bill="Ticket"']].map(x=>tile(x)).join("")}</div>`;
@@ -1213,6 +1296,7 @@ $("#app").addEventListener("click",e=>{
  if("forgotpin"in d)forgotPin();
  if("admin"in d)adminPage();
  if("agentpage"in d)agentPage();
+ if("agentcash"in d)agentCashPage();
  if("school"in d)schoolPage();
  if("schoolpay"in d)schoolPayPage();
  if(d.legal)legalPage(d.legal);
