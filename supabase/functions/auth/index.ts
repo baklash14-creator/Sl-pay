@@ -1,6 +1,9 @@
 // SL Pay sign-up, sign-in and emailed codes. Does its own authentication:
 // signup / signin / forgot_* are public, everything else needs the user's token.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
+} from "npm:@simplewebauthn/server@13.1.1";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
@@ -292,7 +295,16 @@ const later = (job: Promise<unknown>) => {
   return job;
 };
 
-const isPin = (v: string) => /^\d{4}$/.test(v);
+// A 4-digit PIN, or a one-use fingerprint approval ("bio:" + 48 hex characters) in its place.
+const isPin = (v: string) => /^\d{4}$/.test(v) || /^bio:[0-9a-f]{48}$/.test(v);
+
+// Websites that may use fingerprint login. A passkey only works on the exact host it was made for.
+const PK_HOSTS: Record<string, string> = {
+  "slpay.vercel.app": "slpay.vercel.app",
+  "baklash14-creator.github.io": "baklash14-creator.github.io",
+};
+const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = (t: string) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -390,6 +402,87 @@ Deno.serve(async (req) => {
       return reply(await withdrawStart(uid, s("phone"), s("provider"), Math.round(Number(b.amount) || 0), s("pin"), b.send === true));
     }
     if (b.action === "withdraw_check") return reply(await withdrawCheck(uid));
+
+    // fingerprint / Face ID (WebAuthn). Needs migration 14. The PIN is needed to turn it on or remove a phone.
+    if (typeof b.action === "string" && b.action.startsWith("pk_")) {
+      const rpID = PK_HOSTS[String(b.host ?? "")];
+      if (!rpID) return no("Fingerprint login is not available on this website address.");
+      const origin = "https://" + rpID;
+      const list = () => rpc("slp_pk_list", { uid, p_rp: rpID });
+
+      if (b.action === "pk_status") return reply({ keys: await list() });
+
+      if (b.action === "pk_reg_options") {
+        const bad = await rpc("slp_pk_pin", { uid, p_pin: s("pin") });
+        if (bad) return no(bad);
+        const have = (await list()) as { id: string }[];
+        const opts = await generateRegistrationOptions({
+          rpName: "SL Pay", rpID, userName: me.phone, userDisplayName: me.phone,
+          userID: new TextEncoder().encode(uid), attestationType: "none",
+          excludeCredentials: have.map((k) => ({ id: k.id })),
+          authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+        });
+        await rpc("slp_pk_challenge_set", { uid, p_kind: "reg", p_challenge: opts.challenge });
+        return reply({ options: opts });
+      }
+      if (b.action === "pk_reg_verify") {
+        const challenge = await rpc("slp_pk_challenge_take", { uid, p_kind: "reg" });
+        if (!challenge) return no("That took too long. Try again.");
+        const v = await verifyRegistrationResponse({
+          response: b.response, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+        });
+        if (!v.verified || !v.registrationInfo) return no("Could not set up fingerprint login.");
+        const c = v.registrationInfo.credential;
+        try {
+          await rpc("slp_pk_add", {
+            uid, p_id: c.id, p_rp: rpID, p_key: b64url(c.publicKey), p_counter: c.counter,
+            p_transports: Array.isArray(b.response?.response?.transports) ? b.response.response.transports.slice(0, 5).map(String) : null,
+            p_label: s("label"),
+          });
+        } catch (_e) {
+          return no("You already have 5 phones set up. Remove one first.");
+        }
+        return reply({ ok: true, id: c.id, keys: await list() });
+      }
+
+      // A fingerprint check. purpose "pay" returns a one-use token that stands in for the PIN; "unlock" only says yes.
+      if (b.action === "pk_auth_options") {
+        const keys = (await list()) as { id: string; transports?: string[] }[];
+        if (!keys.length) return reply({ error: "Fingerprint login is not set up.", none: true });
+        const opts = await generateAuthenticationOptions({
+          rpID, userVerification: "required",
+          allowCredentials: keys.map((k) => ({ id: k.id, transports: (k.transports ?? undefined) as never })),
+        });
+        await rpc("slp_pk_challenge_set", { uid, p_kind: "auth", p_challenge: opts.challenge });
+        return reply({ options: opts });
+      }
+      if (b.action === "pk_auth_verify") {
+        const challenge = await rpc("slp_pk_challenge_take", { uid, p_kind: "auth" });
+        if (!challenge) return no("That took too long. Try again.");
+        const key = await rpc("slp_pk_get", { uid, p_id: String(b.response?.id ?? "") });
+        if (!key || key.rp_id !== rpID) return reply({ error: "This phone is not set up for fingerprint login.", none: true });
+        let v;
+        try {
+          v = await verifyAuthenticationResponse({
+            response: b.response, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+            credential: { id: key.id, publicKey: unb64url(key.public_key), counter: Number(key.counter), transports: key.transports ?? undefined },
+          });
+        } catch (e) {
+          console.error("pk verify", e);
+          return no("Fingerprint check failed. Use your PIN.");
+        }
+        if (!v.verified) return no("Fingerprint check failed. Use your PIN.");
+        await rpc("slp_pk_touch", { uid, p_id: key.id, p_counter: v.authenticationInfo.newCounter });
+        if (s("purpose") === "pay") return reply({ ok: true, token: await rpc("slp_bio_issue", { uid }) });
+        return reply({ ok: true });
+      }
+      if (b.action === "pk_remove") {
+        if (!isPin(s("pin"))) return no("Enter your 4-digit PIN.");
+        const r = await rpc("slp_pk_remove", { uid, p_id: s("id"), p_pin: s("pin") });
+        return reply(r.error ? r : { ok: true, keys: await list() });
+      }
+      return no("Unknown request.");
+    }
 
     // agents: your own agent code, cash in / cash out with an agent, and (admin only) making someone an agent
     if (b.action === "agent_info") return reply({ agent: await rpc("slp_my_agent", { p_user: uid }) });

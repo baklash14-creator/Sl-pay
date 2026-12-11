@@ -94,10 +94,14 @@ let entry="",onPin=null;
 $("#keys").innerHTML=[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map(k=>k===""?"<span></span>":`<button type="button" class="key" data-k="${k}" aria-label="${k==="⌫"?"Delete":k}">${k}</button>`).join("");
 const dots=()=>[...$("#dots").children].forEach((d,i)=>d.classList.toggle("f",i<entry.length));
 /* check(pin) returns an error message, or nothing when accepted. canReset shows "Forgot PIN?" */
-function askPin(title,msg,check,canReset=false){
+function askPin(title,msg,check,canReset=false,bio=false){
  entry="";dots();$("#pintitle").textContent=title;$("#lockmsg").textContent=msg;onPin=check;$("#pinforgot").hidden=!canReset;
+ const useBio=bio&&!!bioId();$("#pinbio").hidden=!useBio;
  document.activeElement?.blur();$("#lock").classList.remove("gone");$("#lock").inert=false;
+ if(useBio)setTimeout(()=>{if(onPin===check)bioTry()},450);
 }
+/* a prompt that approves a payment: the fingerprint can answer instead of the PIN */
+const askPay=(title,msg,check)=>askPin(title,msg,check,true,true);
 function closePin(){onPin=null;$("#lock").classList.add("gone");$("#lock").inert=true}
 function press(k){
  if(!onPin||entry.length>=4)return;
@@ -119,7 +123,7 @@ addEventListener("keydown",e=>{
  else if(e.key==="Escape"){$("#sheet").classList.contains("on")?closeSheet():me&&back()}
 });
 /* ask for the PIN, then let the server check it as part of the action */
-const pinDo=(msg,action,args,then)=>askPin("Enter your PIN",msg,async pin=>{
+const pinDo=(msg,action,args,then)=>askPay("Enter your PIN",msg,async pin=>{
  const old=me.bal,r=await act(action,{...args,pin});
  if(r.error)return r.error;
  closePin();then(old);
@@ -330,7 +334,7 @@ async function loadAgentReqs(p){
   <button type="button" class="btn" data-aconf="${q.id}">${q.kind==="out"?"I gave the cash, confirm":"I got the cash, confirm"}</button></div>`).join("")||"<small>No requests waiting.</small>";
 }
 function agentConfirm(q,done){
- askPin("Enter your PIN",(q.kind==="out"?"Confirm cash out ":"Confirm cash in ")+le(q.amount)+" for "+q.name,async pin=>{
+ askPay("Enter your PIN",(q.kind==="out"?"Confirm cash out ":"Confirm cash in ")+le(q.amount)+" for "+q.name,async pin=>{
   const r=await server({action:"agent_confirm",id:q.id,pin},true);
   if(r.signout){closePin();expire();return}
   if(r.error)return r.error;
@@ -365,7 +369,7 @@ function agentCashPage(kind="out"){
    <small>${kind==="out"?"The agent gives you cash after confirming. Only pay an agent you can see.":"Hand the cash to the agent only after you send this request."}</small>
    <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
   $("#cancel").onclick=closeSheet;
-  $("#ok").onclick=()=>askPin("Enter your PIN","Approve "+le(amt),async pin=>{
+  $("#ok").onclick=()=>askPay("Enter your PIN","Approve "+le(amt),async pin=>{
    const old=me.bal,r=await server({action:"agent_request",code:agent.agent_code,kind,amount:amt,pin},true);
    if(r.signout){closePin();expire();return}
    if(r.error)return r.error;
@@ -463,7 +467,7 @@ function settingsView(){
  const dark=document.documentElement.dataset.theme==="dark"||(!document.documentElement.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);
  return `${header()}<h2>Settings</h2>
  <div class="card" style="flex-direction:row;align-items:center"><label for="photo" class="photo">${avatar()}<small>Change</small></label><input type="file" id="photo" accept="image/*" hidden><span style="min-width:0"><b>${esc(me.name)}</b><br><small>+232 ${me.phone.slice(1)}${me.alias?" · @"+esc(me.alias):""}</small></span></div>
- <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("user","Invite friends","data-invitefriends")}${setRow("lock","Update PIN code",'data-change="pin"')}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
+ <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("user","Invite friends","data-invitefriends")}${setRow("lock","Update PIN code",'data-change="pin"')}${PK_OK?setRow("lock","Fingerprint or Face ID","data-bio",`<span class="${bioId()?"ok":""}">${bioId()?"On":"Off"}</span>`):""}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
  <small class="grp">General</small><div class="list">${setRow("user","Agent","data-agentpage")}${setRow("school","School payments","data-school")}${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
  <div class="list">${setRow("out","Log out","data-logout")}</div>`;
 }
@@ -1022,7 +1026,7 @@ function withdrawPage(other=false){
   sheet(`<h2>Confirm</h2>${kv("Details",(other?"Send to ":"Withdraw to ")+label)}${other?kv("Recipient",wname||"Not an SL Pay user"):""}${kv("Number",phone)}${kv("Amount",le(amt))}${kv("Fee",le(fee))}${kv("Total",le(amt+fee))}
    <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
   $("#cancel").onclick=closeSheet;
-  $("#ok").onclick=()=>askPin("Enter your PIN","Approve "+le(amt+fee),async pin=>{
+  $("#ok").onclick=()=>askPay("Enter your PIN","Approve "+le(amt+fee),async pin=>{
    const old=me.bal,r=await server({action:"withdraw_start",phone,provider:net,amount:amt,pin,send:other},true);
    if(r.signout){closePin();expire();return}
    if(r.error)return r.error;
@@ -1078,7 +1082,7 @@ function schoolPayPage(prefill=""){
   sheet(`<h2>Confirm</h2>${kv("School",inv.school)}${kv("Student",inv.student_name)}${kv("Amount",le(inv.amount))}${kv("Fee",le(0))}${kv("Total",le(inv.amount))}
    <button class="btn" id="ok" style="margin-top:16px">Confirm with PIN</button><button class="btn alt" style="margin-top:10px" id="cancel">Cancel</button>`);
   $("#cancel").onclick=closeSheet;
-  $("#ok").onclick=()=>askPin("Enter your PIN","Approve "+le(inv.amount),async pin=>{
+  $("#ok").onclick=()=>askPay("Enter your PIN","Approve "+le(inv.amount),async pin=>{
    const old=me.bal,r=await server({action:"school_pay",code:inv.code,pin},true);
    if(r.signout){closePin();expire();return}
    if(r.error)return r.error;
@@ -1275,6 +1279,106 @@ const changePin=()=>askPin("Current PIN","Confirm it is you",async old=>{
   const s=await act("change_pin",{pin:old,new:pin});if(s.error)return s.error;
   closePin();render(false);toast("PIN changed")})},true);
 
+/* ---------- fingerprint / Face ID (WebAuthn) ----------
+   The phone checks the fingerprint or face. The server checks the phone's signature, then gives the app a one-use
+   approval that stands in for the PIN ("bio:<token>"). The PIN always works as well. */
+const PK_OK=!!(window.PublicKeyCredential&&navigator.credentials&&window.isSecureContext);
+const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64=t=>Uint8Array.from(atob(t.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0)).buffer;
+const bioId=()=>PK_OK&&(me?.phone||db.last)&&db.bio?.[me?.phone||db.last]||null;   // the passkey saved on this phone
+const forgetBio=()=>{if(db.bio){delete db.bio[me?.phone||db.last];save()}};
+const pk=(action,extra)=>server({action,host:location.hostname,...extra},true);
+const keyList=l=>(l||[]).map(c=>({type:"public-key",id:unb64(c.id),transports:c.transports||undefined}));
+const deviceLabel=()=>{const u=navigator.userAgent;return /iPhone/.test(u)?"iPhone":/iPad/.test(u)?"iPad":/Android/.test(u)?"Android phone":/Mac/.test(u)?"Mac":/Windows/.test(u)?"Windows PC":"This device"};
+/* ask for the fingerprint. purpose "pay" gives a token in place of the PIN, "unlock" just says ok */
+async function pkAsk(purpose){
+ const o=await pk("pk_auth_options");
+ if(o.error||o.signout)return o;
+ const p=o.options;let cred;
+ try{cred=await navigator.credentials.get({publicKey:{challenge:unb64(p.challenge),rpId:p.rpId,timeout:p.timeout,userVerification:"required",allowCredentials:keyList(p.allowCredentials)}})}
+ catch(e){return e.name==="NotAllowedError"||e.name==="AbortError"?{error:"Cancelled.",cancelled:true}:{error:"Fingerprint is not working on this phone. Use your PIN."}}
+ const r=cred.response;
+ return pk("pk_auth_verify",{purpose,response:{id:cred.id,rawId:b64(cred.rawId),type:cred.type,clientExtensionResults:cred.getClientExtensionResults(),authenticatorAttachment:cred.authenticatorAttachment,
+  response:{clientDataJSON:b64(r.clientDataJSON),authenticatorData:b64(r.authenticatorData),signature:b64(r.signature),userHandle:r.userHandle?b64(r.userHandle):undefined}}});
+}
+/* on the PIN screen: the fingerprint answers in place of the 4 digits */
+let bioBusy=false;
+async function bioTry(){
+ const check=onPin;if(!check||!bioId()||bioBusy)return;
+ bioBusy=true;const msg=$("#lockmsg").textContent;$("#lockmsg").textContent="Touch the fingerprint sensor or look at the screen";
+ const r=await pkAsk("pay");bioBusy=false;
+ if(onPin!==check)return;
+ if(r.signout){closePin();expire();return}
+ if(r.none){forgetBio();$("#pinbio").hidden=true}
+ if(!r.token){$("#lockmsg").textContent=r.cancelled||r.none?msg:(r.error||msg);if(r.error&&!r.cancelled&&!r.none)shake($("#dots"));return}
+ $("#lockmsg").textContent="Checking…";
+ const err=await check("bio:"+r.token);
+ if(err&&onPin===check){$("#lockmsg").textContent=err;shake($("#dots"))}
+}
+$("#pinbio").onclick=bioTry;
+/* turn it on for this phone (needs the PIN) */
+async function bioEnable(){
+ if(!PK_OK||!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.().catch(()=>false)))return toast("Set up a fingerprint or Face ID in this phone's settings first.");
+ askPin("Enter your PIN","Turn on fingerprint or Face ID",async pin=>{
+  const o=await pk("pk_reg_options",{pin});
+  if(o.signout){closePin();expire();return}
+  if(o.error)return o.error;
+  closePin();
+  const p=o.options;let cred;
+  try{cred=await navigator.credentials.create({publicKey:{rp:p.rp,user:{id:unb64(p.user.id),name:p.user.name,displayName:p.user.displayName},challenge:unb64(p.challenge),pubKeyCredParams:p.pubKeyCredParams,timeout:p.timeout,attestation:"none",excludeCredentials:keyList(p.excludeCredentials),authenticatorSelection:p.authenticatorSelection}})}
+  catch(e){return toast(e.name==="NotAllowedError"?"Cancelled. Fingerprint login is still off.":e.name==="InvalidStateError"?"This phone is already set up.":"Could not set up fingerprint login on this phone.")}
+  const r=cred.response,v=await pk("pk_reg_verify",{label:deviceLabel(),response:{id:cred.id,rawId:b64(cred.rawId),type:cred.type,clientExtensionResults:cred.getClientExtensionResults(),authenticatorAttachment:cred.authenticatorAttachment,
+   response:{clientDataJSON:b64(r.clientDataJSON),attestationObject:b64(r.attestationObject),transports:r.getTransports?.()||[]}}});
+  if(v.signout)return expire();
+  if(v.error)return toast(v.error);
+  (db.bio||={})[me.phone]=v.id;save();render(false);toast("Fingerprint login is on");bioSheet();
+ });
+}
+/* Settings: the phones that can use it, with the PIN needed to remove one */
+async function bioSheet(){
+ if(!PK_OK)return toast("This browser cannot use fingerprint login.");
+ const r=await pk("pk_status");
+ if(r.signout)return expire(r.error);
+ if(r.error)return toast(r.error);
+ const here=bioId(),has=r.keys.some(k=>k.id===here);
+ if(here&&!has){forgetBio()}
+ sheet(`<h2>Fingerprint or Face ID</h2><p style="margin:0">Open SL Pay and approve payments with a touch. Your PIN always works too.</p>
+  <div class="card" style="margin-top:12px">${r.keys.map(k=>`<div class="kv"><span>${esc(k.label)}${k.id===here?" (this phone)":""}<br><small>${k.last_used?"Used "+when(k.last_used):"Not used yet"}</small></span><button type="button" class="link" data-rm="${esc(k.id)}">Remove</button></div>`).join("")||"<small>No phones are set up yet.</small>"}</div>
+  ${has?"":`<button class="btn" id="bioon" style="margin-top:14px">Turn on for this phone</button>`}
+  <button class="btn alt" id="biox" style="margin-top:10px">Close</button>`);
+ $("#biox").onclick=closeSheet;
+ if(!has)$("#bioon").onclick=()=>{closeSheet();bioEnable()};
+ $("#sheet").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>askPin("Enter your PIN","Remove this phone from fingerprint login",async pin=>{
+  const x=await pk("pk_remove",{id:b.dataset.rm,pin});
+  if(x.signout){closePin();expire();return}
+  if(x.error)return x.error;
+  if(b.dataset.rm===here)forgetBio();
+  closePin();render(false);toast("Phone removed");bioSheet()}));
+}
+/* the app opens locked on a phone that has it turned on */
+function lockLayer(onOk){
+ if($("#unlock"))return;
+ const d=document.createElement("div");d.id="unlock";d.className="layer wipe";d.setAttribute("role","dialog");d.setAttribute("aria-label","SL Pay is locked");
+ d.innerHTML=`<div class="logo">${EMBLEM}</div><h2>SL Pay is locked</h2><p style="margin:0;text-align:center">Use your fingerprint or Face ID to open it.</p><div class="err" aria-live="polite"></div><button type="button" class="btn" id="ulgo">Unlock</button><button type="button" class="link" id="ulout">Sign in another way</button>`;
+ $("#app").append(d);
+ let on=false;
+ const go=async()=>{
+  if(on)return;on=true;
+  const r=await pkAsk("unlock");on=false;
+  if(r.ok||r.none){if(r.none)forgetBio();d.remove();onOk();return}
+  if(r.signout){d.remove();setSession(null);me=null;busy=false;login();return}
+  if(!r.cancelled&&r.error){d.querySelector(".err").textContent=r.error;shake(d.querySelector(".err"))}
+ };
+ $("#ulgo").onclick=go;
+ $("#ulout").onclick=()=>{d.remove();busy=false;logout()};
+ setTimeout(go,300);
+}
+let hiddenAt=0;
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden){hiddenAt=Date.now();return}
+ if(me&&bioId()&&hiddenAt&&Date.now()-hiddenAt>300000)lockLayer(()=>{});
+});
+
 /* ---------- clicks on home and tab bar ---------- */
 $("#app").addEventListener("click",e=>{
  if(!me||!e.target.closest("#home, #nav"))return;
@@ -1296,6 +1400,7 @@ $("#app").addEventListener("click",e=>{
  if("tier"in d)tierPage();
  if("invitefriends"in d)shareText(INVITE);
  if("forgotpin"in d)forgotPin();
+ if("bio"in d)bioSheet();
  if("admin"in d)adminPage();
  if("agentpage"in d)agentPage();
  if("agentcash"in d)agentCashPage();
@@ -1335,8 +1440,11 @@ closePin();closeSheet();back();login();
 /* already signed in on this phone? */
 if(session){
  busy=true;
- const d=document.createElement("div");d.className="layer wipe";d.setAttribute("role","status");d.innerHTML=`<div class="spinner"></div><h2>Opening SL Pay…</h2>`;$("#app").append(d);
- rpc("state").then(r=>{busy=false;d.remove();if(r.me)enter(r.me);else{if(r.signout)setSession(null);toast(r.error)}});
+ const open=()=>{
+  const d=document.createElement("div");d.className="layer wipe";d.setAttribute("role","status");d.innerHTML=`<div class="spinner"></div><h2>Opening SL Pay…</h2>`;$("#app").append(d);
+  rpc("state").then(r=>{busy=false;d.remove();if(r.me)enter(r.me);else{if(r.signout)setSession(null);toast(r.error)}});
+ };
+ bioId()?lockLayer(open):open();   // a phone with fingerprint login on opens locked
 }
 
 /* ---------- website ---------- */

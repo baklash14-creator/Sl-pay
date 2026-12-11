@@ -15,6 +15,7 @@ A mobile money wallet made in Sierra Leone. Money comes in and goes out through 
 **Moving money**
 - Send and request money by phone number, alias or QR code. Saved contacts.
 - QR codes: a live camera scanner, a personal code that can ask for a set amount, share or save any code as an image, and a QR code for each school fee request. The scanner only acts on SL Pay codes and warns about any other link, including fake look-alikes of SL Pay. It never opens a link.
+- Fingerprint or Face ID (WebAuthn passkeys): optional, turned on in Settings with the PIN. Opens the app and approves payments in place of the PIN. The server checks the phone's signature and gives a one-use approval, so the PIN always still works. Needs migration 14 and the updated `auth` function.
 - Add money from Orange Money or Afrimoney, withdraw to mobile money, or send to any mobile money number (the receiver needs no SL Pay account).
 
 **Everyday services**
