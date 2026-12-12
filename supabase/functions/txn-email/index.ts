@@ -37,7 +37,7 @@ type Txn = { id: string; kind: string; title: string; amount: number; fee: numbe
 
 function receiptEmail(t: Txn, name: string) {
   const k = KINDS[t.kind] ?? { title: "Transaction", credit: false, color: "#071b24", sign: "" };
-  const logo = `${ASSETS()}/icons/icon-512.png`;
+  const logo = `${ASSETS()}/icons/email-logo.png`;
   const font = "font-family:'Segoe UI',Helvetica,Arial,sans-serif;";
   const when = new Date(t.created_at).toLocaleString("en-GB", {
     day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC",
