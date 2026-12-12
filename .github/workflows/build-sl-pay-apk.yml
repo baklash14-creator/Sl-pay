@@ -8,7 +8,7 @@ on:
       - ".github/workflows/build-sl-pay-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -39,3 +39,13 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish beta APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sl-pay-android-beta
+          name: SL Pay Android Beta
+          prerelease: true
+          make_latest: false
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
