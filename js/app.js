@@ -147,7 +147,7 @@ function signup(){
  ${field("name","Full name",`maxlength="40" value="${esc(draft.name||"")}"`)}
  ${field("phone","Phone number",`inputmode="numeric" maxlength="9" placeholder="e.g. 076000000" value="${esc(draft.phone||"")}"`)}
  ${field("email","Email (for reset codes)",`type="email" value="${esc(draft.email||"")}"`)}
- ${field("alias","Alias (optional)",`maxlength="20" placeholder="@yourname" value="${esc(draft.alias||"")}"`)}
+ ${field("alias","Alias (leave empty and we make one)",`maxlength="20" placeholder="@yourname" value="${esc(draft.alias||"")}"`)}
  ${ERR}<button class="btn">Next</button></form>`);
 }
 function passwordStep(){
