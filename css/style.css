@@ -343,3 +343,12 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .row[hidden]{display:none}.row .end{display:flex;flex-direction:column;align-items:flex-end}
 .tag{color:var(--red);font-weight:700}.row .msg{display:block;overflow-wrap:anywhere}
 .row:has(+#nouser){border:0}
+/* "get the app" card, kept at the side of the website */
+.getcard{position:fixed;z-index:3;right:16px;bottom:max(16px,env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:12px;background:#fff;color:#062a22;border-radius:20px;padding:12px 12px 12px 14px;box-shadow:0 14px 40px #0007;animation:rise .4s .6s backwards}
+.getcard img{border-radius:12px}.getcard span{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.35}
+#site .getcard span a{color:#0b7a52;text-decoration:underline;font-size:13px}
+#getclose{background:none;border:0;color:#5b7069;font-size:24px;line-height:1;padding:4px 6px;cursor:pointer}
+@media (max-width:600px){.getcard{left:12px;right:12px;gap:10px}}
+#site:has(.getcard) footer{padding-bottom:120px}
+#site:has(.s-page[data-page="download"]:not([hidden])) .getcard{display:none}
+#site .s-head .s-btn{margin-top:20px}

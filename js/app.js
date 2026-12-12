@@ -1490,6 +1490,17 @@ function route(){
  site.querySelectorAll(`.s-page[data-page="${name}"] .rv:not(.shown)`).forEach(x=>seen.observe(x));
 }
 addEventListener("hashchange",route);
+/* The download offer. Not shown inside the Android app (a WebView says "; wv)"), an installed web app, or on iPhone. */
+const inApp=/; wv\)/.test(navigator.userAgent)||matchMedia("(display-mode: standalone)").matches;
+if(inApp||/iPhone|iPad|iPod/.test(navigator.userAgent)){
+ site.querySelectorAll(".get-app").forEach(x=>x.remove());PAGES.splice(PAGES.indexOf("download"),1);
+}else{
+ let got=false;try{got=!!localStorage.getItem("slpay.gotapp")}catch(e){}
+ if(got)$("#getcard").remove();
+ /* after a download or ×, the card stays away; "Get the app" in the menu still works */
+ const done=()=>{try{localStorage.setItem("slpay.gotapp","1")}catch(e){}$("#getcard")?.remove()};
+ site.addEventListener("click",e=>{if(e.target.closest("[data-apk],#getclose"))setTimeout(done,300)});
+}
 $("#menu").onclick=()=>{const open=$(".s-nav").classList.toggle("open");$("#menu").setAttribute("aria-expanded",open)};
 site.addEventListener("click",e=>{
  const a=e.target.closest('a[href^="#"]');
