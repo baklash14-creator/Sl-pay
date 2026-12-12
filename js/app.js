@@ -1476,7 +1476,7 @@ if(session){
 /* ---------- website ---------- */
 const site=$("#site");
 const showSite=on=>{site.classList.toggle("gone",!on);site.inert=!on;$("#app").inert=on};
-const PAGES=["home","about","personal","business","security","pricing","help"];
+const PAGES=["home","about","personal","business","security","pricing","help","download"];
 const seen=new IntersectionObserver(list=>list.forEach(x=>{if(x.isIntersecting){x.target.classList.add("shown");seen.unobserve(x.target)}}),{root:site,threshold:.12});
 function route(){
  const h=location.hash.slice(1),name=PAGES.includes(h)?h:"home";
