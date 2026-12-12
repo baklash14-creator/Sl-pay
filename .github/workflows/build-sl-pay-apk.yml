@@ -32,11 +32,16 @@ jobs:
         working-directory: android
         run: gradle assembleDebug
 
+      # The download is called SL-Pay.apk. app-debug.apk is still published so links already shared keep working.
+      - name: Name the APK
+        working-directory: android/app/build/outputs/apk/debug
+        run: cp app-debug.apk SL-Pay.apk
+
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: SL-Pay-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/SL-Pay.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -47,5 +52,7 @@ jobs:
           name: SL Pay Android Beta
           prerelease: true
           make_latest: false
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            android/app/build/outputs/apk/debug/SL-Pay.apk
+            android/app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
