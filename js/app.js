@@ -284,6 +284,7 @@ async function adminPage(args){
  const stat=(l,v)=>`<div class="card"><small>${l}</small><div class="amt">${v}</div></div>`;
  const p=page("Admin dashboard",`<div class="stats">${stat("Users",a.users)}${stat("Transactions",a.transactions)}${stat("In wallets",le(a.wallets))}${stat("In savings",le(a.savings))}</div>
  <div class="card"><b>Transactions, last 7 days</b><div class="chart">${a.days.map(d=>`<div><small>${d.n}</small><i style="height:${d.n/top*70}%"></i><small>${new Date(d.d).toLocaleDateString("en-GB",{weekday:"short"})}</small></div>`).join("")}</div></div>
+ <button type="button" class="btn" data-adminloans>Loan requests</button>
  <h3>Messages</h3>${a.messages.map(m=>`<div class="card"><b>${esc(m.name)}</b><small>${esc(m.contact)}</small><span>${esc(m.message)}</span></div>`).join("")||"<small>No messages yet.</small>"}
  <h3>Users</h3>${a.people.map(u=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(u.name)}</b><br><small>${u.phone}${u.frozen?", frozen":""}</small></span><span class="money">${le(u.balance)}</span></div>
   <div class="pills"><button type="button" class="pill" data-freeze="${u.phone}">${u.frozen?"Unfreeze":"Freeze"}</button><button type="button" class="pill" data-mkagent="${u.phone}">Make agent</button></div></div>`).join("")}`);
@@ -445,7 +446,7 @@ function servicesView(){
  return `${header()}<h2>Financial services</h2>
  <div class="two">${big(["wallet","Wallet details",'data-details'])}${big(["save","Savings goals",'data-savings'])}${big(["group","Osusu groups",'data-osusu'])}</div>
  <div class="four">${[["send","Send money",'data-go="send"'],["in","Request money",'data-request'],["qr","My QR code",'data-qr'],["scan","Scan to pay",'data-scan']].map(x=>tile(x)).join("")}</div>
- <div class="two">${big(["cash","Cash with an agent",'data-agentcash'])}</div>
+ <div class="two">${big(["cash","Cash with an agent",'data-agentcash'])}${big(["wallet","Loans",'data-loans'])}</div>
  <div class="two">${big(["send","Pay merchant",'data-go="shop"'])}${big(["cash","Withdraw",'data-go="cash"'])}${big(["add","Add money",'data-go="add"'])}</div>
  <h3>Bill payments</h3>
  <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-schoolpay'],["ticket","Tickets",'data-bill="Ticket"']].map(x=>tile(x)).join("")}</div>`;
@@ -1404,6 +1405,8 @@ $("#app").addEventListener("click",e=>{
  if("admin"in d)adminPage();
  if("agentpage"in d)agentPage();
  if("agentcash"in d)agentCashPage();
+ if("loans"in d)loansPage();
+ if("adminloans"in d)adminLoansPage();
  if("school"in d)schoolPage();
  if("schoolpay"in d)schoolPayPage();
  if(d.legal)legalPage(d.legal);
