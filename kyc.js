@@ -17,13 +17,16 @@ async function kycClear(uid,t){
   if(list.length)await fetch(url+"kyc",{method:"DELETE",headers:head,body:JSON.stringify({prefixes:list.map(f=>uid+"/"+f.name)})});
  }catch(e){}
 }
-/* shrink to at most 1400px so uploads are quick on mobile data */
+/* shrink to at most 1100px so uploads are quick on mobile data */
 async function kycImage(file){
- const img=await createImageBitmap(file),s=Math.min(1,1400/Math.max(img.width,img.height)),c=document.createElement("canvas");
+ const img=await createImageBitmap(file),s=Math.min(1,1100/Math.max(img.width,img.height)),c=document.createElement("canvas");
  c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
- return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),"image/jpeg",.85));
+ return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),"image/jpeg",.75));
 }
+
+/* the latest date of birth that is 18 today */
+const adultBy=()=>{const d=new Date();d.setFullYear(d.getFullYear()-18);return d.toISOString().slice(0,10)};
 
 /* ----- the user's page ----- */
 const kycPhoto=(id,label,hint,camera)=>`<div><label for="${id}">${label}</label><small>${hint}</small><input type="file" id="${id}" accept="image/*" capture="${camera}"><img id="${id}prev" alt="" hidden style="max-width:100%;border-radius:12px;margin-top:8px"></div>`;
@@ -39,7 +42,7 @@ async function kycPage(){
   <small>Verify to raise your limit from NLe 5,000 to NLe 50,000 per payment. Your ID details and photos are seen only by SL Pay admins.</small>
   <form class="col" novalidate>
   ${field("kname","Full name, as on the ID",`maxlength="60"`)}
-  ${field("kdob","Date of birth",`type="date"`)}
+  ${field("kdob","Date of birth (you must be 18 or older)",`type="date" min="1900-01-01" max="${adultBy()}"`)}
   <div><label for="ktype">Type of ID</label><select id="ktype">${Object.entries(ID_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div>
   ${field("knum","ID number",`maxlength="30" autocapitalize="characters"`)}
   ${kycPhoto("kid","Photo of your ID","The whole card or page, sharp and readable.","environment")}
@@ -49,23 +52,32 @@ async function kycPage(){
  ["kid","kself"].forEach(id=>$("#"+id).onchange=async e=>{
   const f=e.target.files[0],img=$("#"+id+"prev");delete blobs[id];img.hidden=true;if(!f)return;
   try{blobs[id]=await kycImage(f);img.src=URL.createObjectURL(blobs[id]);img.hidden=false}catch(x){toast("That picture could not be opened.")}});
+ /* say what is wrong both above the button and as a pop-up, so it cannot be missed */
+ const stop=msg=>{fail(msg);toast(msg)};
  p.onsubmit=e=>{e.preventDefault();working(e.target,async()=>{
+  const btn=e.target.querySelector(".btn"),say=t=>{btn.textContent=t};
+  $("#page .err").textContent="";
+  try{
   const name=$("#kname").value.trim(),dob=$("#kdob").value,type=$("#ktype").value,number=$("#knum").value.trim();
-  if(name.length<3)return fail("Enter your full name as it is on the ID.");
-  if(!dob)return fail("Enter your date of birth.");
-  if(number.replace(/\s/g,"").length<4)return fail("Enter your ID number.");
-  if(!blobs.kid||!blobs.kself)return fail("Add a photo of your ID and a selfie.");
+  if(name.length<3)return stop("Enter your full name as it is on the ID.");
+  if(!dob)return stop("Enter your date of birth.");
+  if(dob>adultBy())return stop("You must be 18 or older. Check the year in your date of birth.");
+  if(!/^[A-Za-z0-9\/-]{4,30}$/.test(number.replace(/\s/g,"")))return stop("Check the ID number. Use only letters, numbers, - or /.");
+  if(!blobs.kid||!blobs.kself)return stop("Add a photo of your ID and a selfie.");
   const t=await token();if(!t)return expire();
   await kycClear(r.uid,t);
   const paths={};
   for(const key of ["kid","kself"]){
+   say(key==="kid"?"Sending ID photo (1 of 2)…":"Sending selfie (2 of 2)…");
    const path=`${r.uid}/${key}-${Date.now()}.jpg`,up=await kycStore("kyc/"+path,{method:"POST",headers:{"Content-Type":"image/jpeg"},body:blobs[key]});
-   if(!up?.ok)return fail("The photo could not be uploaded. Try again.");
+   if(!up?.ok)return stop("The photo could not be uploaded. Check your internet and try again.");
    paths[key]=path;
   }
+  say("Finishing…");
   const x=await loanRpc("slp_kyc_submit",{p_name:name,p_dob:dob,p_type:type,p_number:number,p_id_photo:paths.kid,p_selfie:paths.kself});
-  if(loanDead(x))return;if(x.error)return fail(x.error);
+  if(loanDead(x))return;if(x.error)return stop(x.error);
   await act("state");if(!me)return;render(false);toast("Sent. An admin will check it.");kycPage();
+  }finally{say("Send for checking")}
  })};
 }
 
