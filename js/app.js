@@ -280,16 +280,32 @@ async function adminPage(args){
  if(!args)page("Admin dashboard",`<small>Loading…</small>`);
  const r=await act(args?"admin_freeze":"admin_state",args);
  if(!me)return;if(r.error)return toast(r.error);
- const a=r.admin,top=Math.max(1,...a.days.map(d=>d.n));
- const stat=(l,v)=>`<div class="card"><small>${l}</small><div class="amt">${v}</div></div>`;
- const p=page("Admin dashboard",`<div class="stats">${stat("Users",a.users)}${stat("Transactions",a.transactions)}${stat("In wallets",le(a.wallets))}${stat("In savings",le(a.savings))}</div>
- <div class="card"><b>Transactions, last 7 days</b><div class="chart">${a.days.map(d=>`<div><small>${d.n}</small><i style="height:${d.n/top*70}%"></i><small>${new Date(d.d).toLocaleDateString("en-GB",{weekday:"short"})}</small></div>`).join("")}</div></div>
- <button type="button" class="btn" data-adminloans>Loan requests</button>
- <button type="button" class="btn" data-adminkyc>ID checks</button>
- <h3>Messages</h3>${a.messages.map(m=>`<div class="card"><b>${esc(m.name)}</b><small>${esc(m.contact)}</small><span>${esc(m.message)}</span></div>`).join("")||"<small>No messages yet.</small>"}
- <h3>Users</h3>${a.people.map(u=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(u.name)}</b><br><small>${u.phone}${u.frozen?", frozen":""}</small></span><span class="money">${le(u.balance)}</span></div>
-  <div class="pills"><button type="button" class="pill" data-freeze="${u.phone}">${u.frozen?"Unfreeze":"Freeze"}</button><button type="button" class="pill" data-mkagent="${u.phone}">Make agent</button></div></div>`).join("")}`);
- p.onclick=e=>{if(e.target.closest("[data-back]"))return back();const m=e.target.closest("[data-mkagent]");if(m)return makeAgentSheet(m.dataset.mkagent);const b=e.target.closest("[data-freeze]");if(b){b.disabled=true;adminPage({to:b.dataset.freeze})}};
+ const a=r.admin,top=Math.max(1,...a.days.map(d=>d.n)),week=a.days.reduce((t,d)=>t+d.n,0);
+ const initials=n=>esc(n.trim().split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase());
+ const todo=(k,label,data,id)=>`<button type="button" class="act todo" ${data}><span class="ic">${icon(I[k])}</span><span>${label}</span><small id="${id}">Checking…</small></button>`;
+ const mini=(l,v)=>`<div><small>${l}</small><b>${v}</b></div>`;
+ const p=page("Admin dashboard",`<div class="balance adm"><small>Money in wallets</small><div class="amt">${le(a.wallets)}</div>
+  <div class="minis">${mini("Users",a.users)}${mini("Transactions",a.transactions)}${mini("In savings",le(a.savings))}</div></div>
+ <div class="two">${todo("cash","Loan requests","data-adminloans","nloan")}${todo("shield","ID checks","data-adminkyc","nkyc")}</div>
+ <div class="card"><div class="top"><b style="flex:1">Last 7 days</b><small>${week} transaction${week===1?"":"s"}</small></div><div class="chart">${a.days.map(d=>`<div><small>${d.n}</small><i style="height:${d.n/top*70}%"></i><small>${new Date(d.d).toLocaleDateString("en-GB",{weekday:"short"})}</small></div>`).join("")}</div></div>
+ <h3>Users</h3><input id="usearch" type="search" placeholder="Search by name or number" aria-label="Search users" autocomplete="off">
+ <div class="list">${a.people.map(u=>`<button type="button" class="row" data-user="${u.phone}" data-find="${esc((u.name+" "+u.phone).toLowerCase())}"><span class="avatar">${initials(u.name)}</span><span class="grow"><b>${esc(u.name)}</b><small>${u.phone}</small></span><span class="end"><span class="money">${le(u.balance)}</span>${u.frozen?`<small class="tag">Frozen</small>`:""}</span></button>`).join("")}<small id="nouser" hidden>No user matches.</small></div>
+ <h3>Messages</h3>${a.messages.length?`<div class="list">${a.messages.map(m=>`<div class="row"><span class="grow"><b>${esc(m.name)}</b><small>${esc(m.contact)}</small><span class="msg">${esc(m.message)}</span></span></div>`).join("")}</div>`:"<small>No messages yet.</small>"}`);
+ p.oninput=e=>{if(e.target.id!=="usearch")return;const q=e.target.value.trim().toLowerCase();let shown=0;
+  p.querySelectorAll("[data-user]").forEach(row=>{row.hidden=!row.dataset.find.includes(q);shown+=!row.hidden});$("#nouser").hidden=shown>0};
+ p.onclick=e=>{if(e.target.closest("[data-back]"))return back();const row=e.target.closest("[data-user]");if(!row)return;
+  const u=a.people.find(u=>u.phone===row.dataset.user);
+  sheet(`<h2>${esc(u.name)}</h2><small>${u.phone}${u.frozen?" · Frozen":""}</small>${kv("Balance",le(u.balance))}
+   <button type="button" class="btn" style="margin-top:16px" id="ufreeze">${u.frozen?"Unfreeze account":"Freeze account"}</button><button type="button" class="btn alt" style="margin-top:10px" id="uagent">Make agent</button><button type="button" class="btn alt" style="margin-top:10px" id="close">Close</button>`);
+  $("#close").onclick=closeSheet;
+  $("#uagent").onclick=()=>makeAgentSheet(u.phone);
+  $("#ufreeze").onclick=()=>{closeSheet();adminPage({to:u.phone})};
+ };
+ /* how many are waiting, filled in once the page is up */
+ [["slp_loan_admin_list","nloan"],["slp_kyc_admin_list","nkyc"]].forEach(async([fn,id])=>{
+  const x=await loanRpc(fn),el=$("#"+id);if(!el)return;
+  const n=x.pending?.length;el.textContent=n===undefined?"Tap to open":n?n+" waiting":"Nothing waiting";el.classList.toggle("hot",n>0);
+ });
 }
 
 /* ---------- agents: every agent has an agent code ---------- */

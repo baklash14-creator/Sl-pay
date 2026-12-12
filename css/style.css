@@ -334,3 +334,12 @@ a.btn{display:block;text-align:center;text-decoration:none}
 
 #unlock{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}#unlock .btn{width:100%;max-width:360px}#unlock .logo{width:76px;height:76px}
 #page select{width:100%;background:var(--card);color:inherit;font:inherit;border:2px solid var(--line);border-radius:16px;padding:13px 14px}
+/* admin dashboard */
+.adm .minis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.adm .minis div{background:#ffffff1f;border-radius:14px;padding:8px 10px;min-width:0}
+.adm small{color:#ffffffcc;display:block}.adm .minis b{display:block;font:700 15px var(--display);overflow-wrap:anywhere}
+.act.todo{padding:16px 8px}.act.todo small.hot{background:var(--red);color:#fff;border-radius:99px;padding:2px 10px;font-weight:700}
+#page input[type=search]{flex:none}
+.row[hidden]{display:none}.row .end{display:flex;flex-direction:column;align-items:flex-end}
+.tag{color:var(--red);font-weight:700}.row .msg{display:block;overflow-wrap:anywhere}
+.row:has(+#nouser){border:0}

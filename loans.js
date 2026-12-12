@@ -82,7 +82,7 @@ async function adminLoansPage(){
    <div class="pills"><button type="button" class="pill" data-ldecide="1" data-id="${l.id}">Approve</button><button type="button" class="pill" data-ldecide="0" data-id="${l.id}">Reject</button></div></div>`).join("")||"<small>No requests waiting.</small>"}
   <h3>Recent answers</h3>${r.recent.length?`<div class="list">${r.recent.map(l=>`<div class="row"><span class="grow"><b>${esc(l.name)}</b><small>${le(l.amount)} · ${esc(l.purpose)}</small></span><span class="end"><span class="${l.status==="repaid"?"ok":""}">${LOAN_LABEL[l.status]}</span></span></div>`).join("")}</div>`:`<small>Nothing yet.</small>`}`);
  p.onclick=e=>{
-  if(e.target.closest("[data-back]"))return back();
+  if(e.target.closest("[data-back]"))return adminPage();
   const b=e.target.closest("[data-ldecide]");if(!b)return;
   const l=byId[b.dataset.id],yes=b.dataset.ldecide==="1";if(!l)return;
   sheet(`<h2>${yes?"Approve":"Reject"} loan</h2><small>${esc(l.name)} · ${le(l.amount)}${yes?". The money is added to their wallet now.":"."}</small>

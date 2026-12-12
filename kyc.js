@@ -97,7 +97,7 @@ async function adminKycPage(){
  p.querySelectorAll("[data-kyc]").forEach(async img=>{const res=await kycStore("authenticated/kyc/"+img.dataset.kyc);
   if(res?.ok)img.src=URL.createObjectURL(await res.blob());else img.alt="Photo could not be loaded"});
  p.onclick=e=>{
-  if(e.target.closest("[data-back]"))return back();
+  if(e.target.closest("[data-back]"))return adminPage();
   const b=e.target.closest("[data-kdecide]");if(!b)return;
   const k=byId[b.dataset.id],yes=b.dataset.kdecide==="1";if(!k)return;
   sheet(`<h2>${yes?"Approve":"Reject"} ID check</h2><small>${esc(k.name)} · ${k.phone}${yes?". Check that the face matches the ID and the details are the same.":"."}</small>
