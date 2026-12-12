@@ -656,6 +656,17 @@ function back(){const p=$("#page");p.classList.add("off");p.inert=true;$("#home"
 function sheet(h){$("#sheet").innerHTML=h;$("#sheet").inert=false;$("#sheet").classList.add("on");$("#scrim").classList.add("on")}
 function closeSheet(){$("#sheet").inert=true;$("#sheet").classList.remove("on");$("#scrim").classList.remove("on")}
 $("#scrim").onclick=closeSheet;
+/* The Android app calls this for its back button. True means something on screen was closed. */
+window.slpBack=()=>{
+ if(!$("#lock").classList.contains("gone")){$("#pincancel").click();return true}
+ if($("#unlock"))return false;
+ if($("#done")){$("#home-btn")?.click();return true}
+ if($("#sheet").classList.contains("on")){closeSheet();return true}
+ if($("#scanner")){$("#scanclose").click();return true}
+ if(!$("#page").classList.contains("off")){const b=$("#page [data-back]");b?b.click():back();return true}
+ if(me&&tab){tab=0;render();return true}
+ return false;
+};
 
 /* ---------- payments ---------- */
 const sendTabs=on=>`<div class="pills"><button type="button" class="pill ${on==="slpay"?"on":""}" data-tab="slpay">SL Pay account</button><button type="button" class="pill ${on==="momo"?"on":""}" data-tab="momo">Mobile money</button></div>`;
@@ -717,11 +728,12 @@ function complete(title,amt,old){
 
 /* ---------- contacts, invites, shared receipts ---------- */
 const CAN_PICK=!!(navigator.contacts&&navigator.contacts.select);
-const SITE="https://baklash14-creator.github.io/Sl-pay/";
+const SITE="https://slpay.vercel.app/";
 const INVITE="Join me on SL Pay, a mobile money wallet made in Sierra Leone: "+SITE;
 const normPhone=t=>{let d=String(t).replace(/\D/g,"");if(d.startsWith("00232"))d=d.slice(5);else if(d.startsWith("232"))d=d.slice(3);if(d.length===8)d="0"+d;return isPhone(d)?d:""};
 const contactsBtn=()=>`<button type="button" class="btn alt" data-contacts>Contacts</button>`;
 function shareText(text){
+ if(window.SLPayAndroid)return SLPayAndroid.shareText(text);
  if(navigator.share)return navigator.share({text}).catch(()=>{});
  window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener");
 }
@@ -819,6 +831,7 @@ function qrCard({head,sub="",lines=[],qr,foot=""}){
 async function shareCard(card,filename,title){return shareImage(await qrCard(card),filename,title)}
 async function shareImage(blob,filename,title){
  if(!blob)return toast("Could not make the image.");
+ if(window.SLPayAndroid){const rd=new FileReader();rd.onload=()=>SLPayAndroid.shareImage(rd.result.split(",")[1],filename);return rd.readAsDataURL(blob)}
  const file=new File([blob],filename,{type:"image/png"});
  if(navigator.canShare&&navigator.canShare({files:[file]})){
   try{await navigator.share({files:[file],title});return}catch(e){if(e&&e.name==="AbortError")return}
@@ -1519,5 +1532,5 @@ $("#contact").onsubmit=async e=>{
  if(!r.error)f.reset();
 };
 $("#app").addEventListener("click",e=>{if(e.target.closest("[data-site]"))showSite(true)});
-showSite(!pendingPay&&!matchMedia("(display-mode: standalone)").matches);
+showSite(!pendingPay&&!inApp);
 route();
