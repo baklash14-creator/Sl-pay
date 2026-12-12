@@ -50,7 +50,7 @@ async function loansPage(){
 /* ----- ask for a loan ----- */
 function loanSheet(info){
  sheet(`<h2>Ask for a loan</h2><small>NLe ${info.min/100} to ${le(info.limit)}. Fee ${info.feePct}%. Repay within ${info.days} days.</small>
-  <form class="col" novalidate>${field("lamt","Amount (NLe)",`inputmode="decimal" placeholder="e.g. 200"`)}<small id="lfee"></small>
+  <form class="col" novalidate>${field("lamt","Amount (NLe)",`inputmode="decimal" placeholder="e.g. 20"`)}<small id="lfee"></small>
   ${field("lwhy","What is it for?",`maxlength="140" placeholder="e.g. School fees, stock for my shop"`)}${ERR}
   <button class="btn">Continue</button></form><button class="btn alt" style="margin-top:10px" id="close">Cancel</button>`);
  $("#close").onclick=closeSheet;
