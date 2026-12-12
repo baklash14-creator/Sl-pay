@@ -285,6 +285,7 @@ async function adminPage(args){
  const p=page("Admin dashboard",`<div class="stats">${stat("Users",a.users)}${stat("Transactions",a.transactions)}${stat("In wallets",le(a.wallets))}${stat("In savings",le(a.savings))}</div>
  <div class="card"><b>Transactions, last 7 days</b><div class="chart">${a.days.map(d=>`<div><small>${d.n}</small><i style="height:${d.n/top*70}%"></i><small>${new Date(d.d).toLocaleDateString("en-GB",{weekday:"short"})}</small></div>`).join("")}</div></div>
  <button type="button" class="btn" data-adminloans>Loan requests</button>
+ <button type="button" class="btn" data-adminkyc>ID checks</button>
  <h3>Messages</h3>${a.messages.map(m=>`<div class="card"><b>${esc(m.name)}</b><small>${esc(m.contact)}</small><span>${esc(m.message)}</span></div>`).join("")||"<small>No messages yet.</small>"}
  <h3>Users</h3>${a.people.map(u=>`<div class="card"><div class="top"><span style="flex:1;min-width:0"><b>${esc(u.name)}</b><br><small>${u.phone}${u.frozen?", frozen":""}</small></span><span class="money">${le(u.balance)}</span></div>
   <div class="pills"><button type="button" class="pill" data-freeze="${u.phone}">${u.frozen?"Unfreeze":"Freeze"}</button><button type="button" class="pill" data-mkagent="${u.phone}">Make agent</button></div></div>`).join("")}`);
@@ -363,7 +364,7 @@ function agentCashPage(kind="out"){
   if(!agent)return fail("Enter a valid agent code.");
   if(me.frozen)return fail("Your account is frozen.");
   if(amt<100)return fail("Enter an amount of at least NLe 1.");
-  if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Confirm your email in Settings.");
+  if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Verify your identity in Settings.");
   if(kind==="out"&&amt>me.bal)return fail("Not enough balance.");
   document.activeElement.blur();
   sheet(`<h2>Confirm</h2>${kv("Details",(kind==="out"?"Cash out with ":"Cash in with ")+agent.shop)}${kv("Agent",agent.name)}${kv("Agent code",agent.agent_code)}${kv("Amount",le(amt))}${kv("Fee",le(0))}
@@ -468,7 +469,7 @@ function settingsView(){
  const dark=document.documentElement.dataset.theme==="dark"||(!document.documentElement.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);
  return `${header()}<h2>Settings</h2>
  <div class="card" style="flex-direction:row;align-items:center"><label for="photo" class="photo">${avatar()}<small>Change</small></label><input type="file" id="photo" accept="image/*" hidden><span style="min-width:0"><b>${esc(me.name)}</b><br><small>+232 ${me.phone.slice(1)}${me.alias?" · @"+esc(me.alias):""}</small></span></div>
- <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("user","Invite friends","data-invitefriends")}${setRow("lock","Update PIN code",'data-change="pin"')}${PK_OK?setRow("lock","Fingerprint or Face ID","data-bio",`<span class="${bioId()?"ok":""}">${bioId()?"On":"Off"}</span>`):""}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
+ <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("shield","Verify identity (KYC)","data-kyc",`<span class="${me.kyc==="approved"?"ok":""}">${KYC_LABEL[me.kyc||"none"]}</span>`)}${setRow("user","Invite friends","data-invitefriends")}${setRow("lock","Update PIN code",'data-change="pin"')}${PK_OK?setRow("lock","Fingerprint or Face ID","data-bio",`<span class="${bioId()?"ok":""}">${bioId()?"On":"Off"}</span>`):""}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
  <small class="grp">General</small><div class="list">${setRow("user","Agent","data-agentpage")}${setRow("school","School payments","data-school")}${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
  <div class="list">${setRow("out","Log out","data-logout")}</div>`;
 }
@@ -493,7 +494,7 @@ function countTo(from){const el=$("#bal");if(!el||hide)return;const t0=performan
 $("#nav").insertAdjacentHTML("beforeend",[["Home","home"],["Services","grid"],["Scan","scan"],["Analytics","chart"],["Settings","gear"]].map((n,i)=>i===2?`<button class="scanbtn" data-scan><span>${icon(I.scan)}</span>Scan</button>`:`<button data-tab="${i}">${icon(I[n[1]])}${n[0]}</button>`).join(""));
 
 /* ---------- more pages ---------- */
-const tier=()=>me.verified?2:1;
+const tier=()=>me.kyc==="approved"?2:1;
 function historyPage(){
  const l=me.tx.filter(t=>filter==="All"||(filter==="Money in")===isIn(t));
  const p=page("History",`<div class="pills">${["All","Money in","Money out"].map(f=>`<button type="button" class="pill ${f===filter?"on":""}" data-filter="${f}">${f}</button>`).join("")}</div>${rows(l)}`);
@@ -544,11 +545,13 @@ function detailsPage(){
 }
 function tierPage(){
  const p=page("Account tier",`<div class="card">${kv("Your tier","Tier "+tier())}${kv("Tier 1 limit","NLe 5,000 per payment")}${kv("Tier 2 limit","NLe 50,000 per payment")}${kv("Email",me.email||"None")}</div>
- ${me.verified?"<small>Your email is confirmed. You have the highest tier.</small>":me.email?`<small>Confirm your email to reach Tier 2.</small><button type="button" class="btn" id="sendcode">Email me a code</button><form class="col" id="verify" novalidate hidden>${codeField}<button class="btn">Confirm</button></form>`:""}
+ ${me.kyc==="approved"?"<small>Your identity is verified. You have the highest tier.</small>":`<button type="button" class="btn" data-kyc>${me.kyc==="pending"?"ID check in progress":"Verify your identity to reach Tier 2"}</button>`}
+ ${me.verified?"<small>Your email is confirmed.</small>":me.email?`<small>Confirm your email to keep your account safe.</small><button type="button" class="btn" id="sendcode">Email me a code</button><form class="col" id="verify" novalidate hidden>${codeField}<button class="btn">Confirm</button></form>`:""}
  ${ERR}<form class="col" id="newmail" novalidate>${field("email",me.email?"Change email":"Add an email",`type="email"`)}<button class="btn alt">Save email</button></form>`);
  const send=$("#sendcode");
  if(send)send.onclick=async()=>{send.disabled=true;const r=await server({action:"send_code",purpose:"verify"},true);send.disabled=false;
   if(r.error)return fail(r.error);send.hidden=true;$("#verify").hidden=false;toast("Code sent. Check your email.")};
+ p.onclick=e=>{if(e.target.closest("[data-back]"))return back();if(e.target.closest("[data-kyc]"))kycPage()};
  p.onsubmit=e=>{e.preventDefault();const f=e.target;
   if(f.id==="verify")return working(f,async()=>{const r=await server({action:"verify_email",code:$("#code").value.trim()},true);
    if(r.error)return fail(r.error);await act("state");if(!me)return;render(false);tierPage();confetti($("#app"))});
@@ -579,11 +582,13 @@ function helpPage(){
   setTimeout(()=>{dots.classList.remove("typing");dots.textContent=h[1];p.scrollTop=p.scrollHeight},700)};
 }
 const LEGAL={terms:["Terms and conditions",["SL Pay is a mobile money wallet. Deposits and withdrawals are processed by Monime.","Fees are shown before you confirm each payment.","Keep your PIN and password private. SL Pay will never ask for them.","Company names and logos belong to their owners. SL Pay is not affiliated with or endorsed by them.","Use a password you do not use anywhere else, and never enter bank or card numbers."]],
- privacy:["Privacy policy",["Your name, phone number, email and activity are stored in an online database run on Supabase.","Passwords and PINs are stored scrambled.","Your email is used only to send codes you ask for, through the Brevo email service.","When you deposit or withdraw, the mobile money number and amount are sent to Monime, a payment service.","Other users see your name when they send money, request money or share an Osusu group with you. Administrators can see accounts and balances.","Your profile photo and dark mode choice stay on this phone.","Delete your account in Settings to remove your data."]]};
+ privacy:["Privacy policy",["Your name, phone number, email and activity are stored in an online database run on Supabase.","If you verify your identity, your date of birth, ID number, ID photo and selfie are stored privately there and seen only by SL Pay administrators.","Passwords and PINs are stored scrambled.","Your email is used only to send codes you ask for, through the Brevo email service.","When you deposit or withdraw, the mobile money number and amount are sent to Monime, a payment service.","Other users see your name when they send money, request money or share an Osusu group with you. Administrators can see accounts and balances.","Your profile photo and dark mode choice stay on this phone.","Delete your account in Settings to remove your data."]]};
 const legalPage=k=>page(LEGAL[k][0],`<div class="card">${LEGAL[k][1].map(x=>`<p style="margin:0">${x}</p>`).join("")}</div>`);
 const deleteAccount=()=>askPin("Delete account","Enter your PIN to erase this account for good",async pin=>{
+ const t=await token(),k=await loanRpc("slp_kyc_mine");
  const r=await rpc("delete_account",{pin});
  if(r.error)return r.error;
+ if(k.uid)await kycClear(k.uid,t);
  delete db.photos[me.phone];db.last="";save();setSession(null);me=null;closePin();closeSheet();back();login();toast("Account deleted")},true);
 
 /* ---------- Osusu group savings ---------- */
@@ -666,7 +671,7 @@ function pay(kind,prefill="",choice,fixed=0,viaQr=false){   // fixed: amount in 
   if(kind==="shop"&&!/^\d{6}$/.test(to))return fail("The code must be 6 digits.");
   if(kind==="bill"&&!/^\d{5,13}$/.test(to))return fail("Enter 5 to 13 digits.");
   if(amt<100)return fail("Enter an amount of at least NLe 1.");
-  if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Confirm your email in Settings.");
+  if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Verify your identity in Settings.");
   if(amt+fee>me.bal)return fail("Not enough balance for this amount and fee.");
   const name=kind==="send"&&$("#to").dataset.name;
   const title={send:"To "+(name||to),air:opt+" airtime",data:opt+" data",bill:opt,shop:"Merchant "+to}[kind];
@@ -1020,7 +1025,7 @@ function withdrawPage(other=false){
   if(other&&phone===me.phone)return fail("Use Withdraw to move money to your own number.");
   if(netOf(phone)==="Qcell")return fail("Qcell numbers cannot receive mobile money yet.");
   if(amt<100)return fail("Enter an amount of at least NLe 1.");
-  if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Confirm your email in Settings.");
+  if(amt>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Verify your identity in Settings.");
   if(amt+fee>me.bal)return fail("Not enough balance for this amount and fee.");
   const label=NETWORKS.find(x=>x[1]===net)[0];
   document.activeElement.blur();
@@ -1077,7 +1082,7 @@ function schoolPayPage(prefill=""){
  p.onsubmit=e=>{e.preventDefault();
   if(!inv||inv.status!=="pending")return fail("Enter a valid fee code.");
   if(me.frozen)return fail("Your account is frozen.");
-  if(inv.amount>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Confirm your email in Settings.");
+  if(inv.amount>(tier()===2?5000000:500000))return fail(tier()===2?"The limit is NLe 50,000 at a time.":"Tier 1 limit is NLe 5,000. Verify your identity in Settings.");
   if(inv.amount>me.bal)return fail("Not enough balance. Add money first.");
   document.activeElement.blur();
   sheet(`<h2>Confirm</h2>${kv("School",inv.school)}${kv("Student",inv.student_name)}${kv("Amount",le(inv.amount))}${kv("Fee",le(0))}${kv("Total",le(inv.amount))}
@@ -1103,7 +1108,7 @@ async function schoolPage(fresh){
  if(!me)return;
  if(!r.school){
   const p=page("School payments",`<form class="col" novalidate><p>Collect school fees through SL Pay. Register your school, get an API key, and your school's system can ask parents to pay by code. The money lands in your wallet.</p>
-   ${field("sname","School name",`maxlength="60" placeholder="e.g. Bakarr Memorial School"`)}<small>You need a confirmed email (Tier 2) to register a school.</small>${ERR}<button class="btn">Register school</button></form>`);
+   ${field("sname","School name",`maxlength="60" placeholder="e.g. Bakarr Memorial School"`)}<small>You need a confirmed email to register a school.</small>${ERR}<button class="btn">Register school</button></form>`);
   p.onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector(".btn");b.disabled=true;
    const r=await server({action:"school_create",name:$("#sname").value.trim()},true);
    if(r.signout)return expire();
@@ -1407,6 +1412,8 @@ $("#app").addEventListener("click",e=>{
  if("agentcash"in d)agentCashPage();
  if("loans"in d)loansPage();
  if("adminloans"in d)adminLoansPage();
+ if("kyc"in d)kycPage();
+ if("adminkyc"in d)adminKycPage();
  if("school"in d)schoolPage();
  if("schoolpay"in d)schoolPayPage();
  if(d.legal)legalPage(d.legal);

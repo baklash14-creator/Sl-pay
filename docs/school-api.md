@@ -2,7 +2,7 @@
 
 Let your school's own system ask parents for fees, and learn the moment they are paid. Prefer a terminal over code? See the [terminal tool](terminal.md). Back to the [project README](../README.md).
 
-1. In the SL Pay app: **Settings → School payments** → register your school (needs a confirmed email, Tier 2).
+1. In the SL Pay app: **Settings → School payments** → register your school (needs a confirmed email).
 2. **Create API key.** Copy it when it is shown. It is shown only once. Keep it on your server, never in a web page or app.
 3. Your system creates a **fee request** for a student. SL Pay answers with an 8-character **code** and a **pay link**.
 4. Give the code or link to the parent. They open SL Pay, tap **School fees**, type the code, check the school, student and amount, and approve with their PIN.
@@ -140,6 +140,6 @@ Each call carries `X-SLPay-Signature: t=<unix time>,v1=<hex>`. The value is `HMA
 
 ## Good to know
 
-* Parents on Tier 1 can pay up to NLe 5,000 at a time; with a confirmed email (Tier 2) up to NLe 50,000.
+* Parents on Tier 1 can pay up to NLe 5,000 at a time; with a verified identity (Tier 2) up to NLe 50,000.
 * There is no fee for parents or schools yet.
 * The school's wallet is the owner's SL Pay wallet. Withdraw to mobile money from the app as usual.

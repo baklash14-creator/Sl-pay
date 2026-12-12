@@ -333,3 +333,4 @@ a.btn{display:block;text-align:center;text-decoration:none}
 #sq{width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}
 
 #unlock{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}#unlock .btn{width:100%;max-width:360px}#unlock .logo{width:76px;height:76px}
+#page select{width:100%;background:var(--card);color:inherit;font:inherit;border:2px solid var(--line);border-radius:16px;padding:13px 14px}
