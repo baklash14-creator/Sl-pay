@@ -293,7 +293,10 @@ async function adminPage(args){
  <h3>Messages</h3>${a.messages.length?`<div class="list">${a.messages.map(m=>`<div class="row"><span class="grow"><b>${esc(m.name)}</b><small>${esc(m.contact)}</small><span class="msg">${esc(m.message)}</span></span></div>`).join("")}</div>`:"<small>No messages yet.</small>"}`);
  p.oninput=e=>{if(e.target.id!=="usearch")return;const q=e.target.value.trim().toLowerCase();let shown=0;
   p.querySelectorAll("[data-user]").forEach(row=>{row.hidden=!row.dataset.find.includes(q);shown+=!row.hidden});$("#nouser").hidden=shown>0};
- p.onclick=e=>{if(e.target.closest("[data-back]"))return back();const row=e.target.closest("[data-user]");if(!row)return;
+ p.onclick=e=>{if(e.target.closest("[data-back]"))return back();
+  if(e.target.closest("[data-adminloans]"))return adminLoansPage();
+  if(e.target.closest("[data-adminkyc]"))return adminKycPage();
+  const row=e.target.closest("[data-user]");if(!row)return;
   const u=a.people.find(u=>u.phone===row.dataset.user);
   sheet(`<h2>${esc(u.name)}</h2><small>${u.phone}${u.frozen?" · Frozen":""}</small>${kv("Balance",le(u.balance))}
    <button type="button" class="btn" style="margin-top:16px" id="ufreeze">${u.frozen?"Unfreeze account":"Freeze account"}</button><button type="button" class="btn alt" style="margin-top:10px" id="uagent">Make agent</button><button type="button" class="btn alt" style="margin-top:10px" id="close">Close</button>`);
