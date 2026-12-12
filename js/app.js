@@ -210,7 +210,7 @@ function welcomeBack(m){
  const d=document.createElement("div");d.className="layer wipe";d.setAttribute("role","status");
  d.innerHTML=`<svg class="tick" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><path d="M30 52l14 14 27-30"/></svg><h2>Welcome, ${esc(m.name.split(" ")[0])}</h2>`;
  $("#app").append(d);
- setTimeout(()=>{enter(m);d.classList.add("out");setTimeout(()=>{d.remove();busy=false},500)},1100);
+ setTimeout(()=>{enter(m);d.classList.add("out");setTimeout(()=>{d.remove();busy=false},300)},500);
 }
 function forgot(){
  shell("login",`<h2 class="center">Reset password</h2><form class="col stagger" data-f="forgot" novalidate>
