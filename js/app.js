@@ -136,7 +136,7 @@ function auth(html){
  $("#home").inert=$("#nav").inert=true;
 }
 const stepBar=n=>`<div class="bar" role="img" aria-label="Step ${n} of 3"><i style="width:${n*33.4}%"></i></div>`;
-const AUTH_PIC=`<img class="authpic" src="img/hero.jpg" width="724" height="438" alt="Two people using SL Pay on their phones">`;
+const AUTH_PIC=`<div class="authshots"><figure><img src="img/app-wallet.jpg" width="585" height="1170" alt="SL Pay wallet screen"><figcaption>Wallet</figcaption></figure><figure><img src="img/app-send.jpg" width="585" height="1170" alt="SL Pay send money screen"><figcaption>Send money</figcaption></figure><figure><img src="img/app-qr.jpg" width="585" height="1170" alt="SL Pay qr code screen"><figcaption>QR code</figcaption></figure></div>`;
 function welcome(){
  auth(`${AUTH_PIC}<div class="hero"><div class="logo float">${EMBLEM}</div><h1>SL Pay</h1><p style="margin:0">Send, save and pay with your phone.</p></div>
  <div class="col stagger"><button class="btn" data-a="signup">Create account</button><button class="btn alt" data-a="login">I already have an account</button>
