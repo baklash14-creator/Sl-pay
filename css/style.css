@@ -352,3 +352,6 @@ a.btn{display:block;text-align:center;text-decoration:none}
 #site:has(.getcard) footer{padding-bottom:120px}
 #site:has(.s-page[data-page="download"]:not([hidden])) .getcard{display:none}
 #site .s-head .s-btn{margin-top:20px}
+
+.s-shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:900px;margin-inline:auto}.s-shots figure{margin:0;text-align:center}.s-shots img{display:block;width:100%;height:auto;border-radius:30px;border:6px solid #0b2d26;box-shadow:0 20px 50px #0008}.s-shots figcaption{margin-top:12px;font-size:14px;color:#bfe0d5}.s-shots b{display:block;color:#fff;font-size:17px}.s-sample{display:block;margin-top:14px;text-align:center;color:#8fbfb0}
+@media (max-width:700px){.s-shots{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;padding-bottom:8px}.s-shots figure{flex:0 0 70%;scroll-snap-align:center}}
