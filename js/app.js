@@ -456,6 +456,8 @@ function homeView(){
  <div class="quickrow">${[["send","Send",'data-go="send"'],["in","Request",'data-request'],["qr","Pay",'data-scan'],["more","More",'data-tab="1"']].map(x=>tile(x,"pillbtn")).join("")}</div>
  ${me.frozen?`<div class="err">Your account is frozen. Payments are paused.</div>`:""}
  ${me.requests.map(r=>`<div class="card req"><div><b>${esc(r.name)}</b> asks for <b>${le(r.amt)}</b>${r.note?`<br><small>${esc(r.note)}</small>`:""}</div><div class="pills"><button class="pill on" data-pay-req="${r.id}">Pay</button><button class="pill" data-no-req="${r.id}">Decline</button></div></div>`).join("")}
+ <div class="sec"><h3>See what you can do</h3></div>
+ <div class="authshots"><button type="button" data-details><img src="img/app-wallet.jpg" width="585" height="1170" alt="">Wallet</button><button type="button" data-go="send"><img src="img/app-send.jpg" width="585" height="1170" alt="">Send money</button><button type="button" data-qr><img src="img/app-qr.jpg" width="585" height="1170" alt="">QR code</button></div>
  <div class="svcbox">${QUICK.map(x=>tile(x)).join("")}</div>
  <div class="sec"><h3>Insight</h3><button class="link" data-tab="3">View all ›</button></div>
  <div class="insight"><div><span class="ic round">${icon(I.down)}</span><span><small>Income</small><b>+${le(t.in)}</b></span></div><div><span class="ic round violet">${icon(I.up)}</span><span><small>Spending</small><b>−${le(t.out)}</b></span></div></div>
