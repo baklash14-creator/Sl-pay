@@ -136,8 +136,9 @@ function auth(html){
  $("#home").inert=$("#nav").inert=true;
 }
 const stepBar=n=>`<div class="bar" role="img" aria-label="Step ${n} of 3"><i style="width:${n*33.4}%"></i></div>`;
+const AUTH_PIC=`<img class="authpic" src="img/hero.jpg" width="724" height="438" alt="Two people using SL Pay on their phones">`;
 function welcome(){
- auth(`<div class="hero"><div class="logo float">${EMBLEM}</div><h1>SL Pay</h1><p style="margin:0">Send, save and pay with your phone.</p></div>
+ auth(`${AUTH_PIC}<div class="hero"><div class="logo float">${EMBLEM}</div><h1>SL Pay</h1><p style="margin:0">Send, save and pay with your phone.</p></div>
  <div class="col stagger"><button class="btn" data-a="signup">Create account</button><button class="btn alt" data-a="login">I already have an account</button>
  <button class="link" data-site>Back to website</button></div>`);
 }
@@ -177,7 +178,7 @@ function shell(back,inner,lg=false){
  const still=!!$("#auth .authx")&&!$("#auth").classList.contains("gone");
  auth(`<div class="authx ${still?"still":""}">
  <div class="side"><div class="top"><button type="button" class="back" data-a="${back}" aria-label="Back">←</button><span style="flex:1"></span>${lg?`<select id="lang" aria-label="Language"><option value="en">en</option><option value="kri" ${lang==="kri"?"selected":""}>kri</option></select>`:""}</div>
-  <div class="mid"><div class="mark">${EMBLEM}</div>${inner}</div></div>
+  <div class="mid">${lg?AUTH_PIC:""}<div class="mark">${EMBLEM}</div>${inner}</div></div>
  <div class="promo" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><div class="pin"><h2><span>Your money.</span><span>Your wallet.</span><span>Your control.</span></h2><p>Add money, send it to friends and cash out to mobile money, all in Leones.</p>
   </div></div></div>`);
  $("#app").classList.add("wide");$("#auth .step").className="step bare";
