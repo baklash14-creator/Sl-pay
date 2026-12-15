@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#064a3c">
+<meta name="description" content="Quick answers, and a form if you still need us.">
+<title>Help and contact | SL Pay</title>
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="../css/style.css">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<div id="site">
+ <header class="s-nav"><div class="wrap">
+  <a class="s-logo" href="../"><svg viewBox="0 0 48 44" fill="none" xmlns="http://www.w3.org/2000/svg" class="emb" aria-hidden="true">  <path d="M13 6C9.5 6 7 8.5 7 12C7 16.2 11.4 18.2 21.5 19.6C32.6 21.1 40 23.8 40 31.5C40 36.7 35.6 39 29.5 39H12C8.8 39 7 37.2 7 34.4C7 31.8 9 30.2 12 30.2H27.2C29.4 30.2 30.8 29.1 30.8 27.5C30.8 25.4 27.6 24.4 19.8 23.3C10.2 21.9 7 18.4 7 12.6C7 8.4 10.2 6 15.8 6H33.5C36.4 6 38.2 7.8 38.2 10.4C38.2 13 36.2 14.5 33.2 14.5H16.5C14.2 14.5 13 13.3 13 11.4V6Z" fill="#00c878"/> <path d="M14 14.5H33C35.8 14.5 38 12.8 38 10.2C38 7.7 35.9 6 33 6H15.5C10.5 6 7 8.6 7 13C7 18.5 11.2 21.5 22 23C31.5 24.3 39.5 26.5 39.5 32.5C39.5 36.8 35.8 39 29.5 39H12C9.2 39 7.2 37.2 7.2 34.6C7.2 32.1 9.2 30.5 12 30.5H27.8C29.8 30.5 31.2 29.4 31.2 27.8C31.2 25.8 28.2 24.8 20.5 23.7C11 22.3 7.5 18.9 7.5 13.4C7.5 9.4 10.4 7.5 15.2 7.5H32.5" stroke="#8CFFD0" stroke-width="1.3" stroke-linecap="round" opacity="0.7"/> </svg><span>SL Pay<small>Your Money, Your Control.</small></span></a>
+  <nav aria-label="Website" id="sitenav"><a href="../">Home</a><a href="../about/">About</a><a href="../personal/">Personal</a><a href="../business/">Business</a><a href="../security/">Security</a><a href="../pricing/">Pricing</a><a href="../help/" aria-current="page">Help</a><a href="../download/" class="get-app">Get the app</a></nav>
+  <button class="s-btn line" data-start>Login</button><button class="s-btn hide-sm" data-start="signup">Get Started →</button>
+  <button type="button" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="sitenav"><i></i><i></i><i></i></button>
+ </div></header>
+ <div class="s-page" data-page="help">
+ <section class="wrap s-head"><span class="s-kicker">Help</span><h1>Questions?<br><em>Start here.</em></h1><p>Quick answers, and a form if you still need us.</p></section>
+ <section class="wrap s-faq"><details class="rv"><summary>Who processes the payments?</summary><p>Deposits and withdrawals are processed by Monime, a mobile money payment service.</p></details><details class="rv"><summary>How do I add money?</summary><p>Tap “Add money”, enter your mobile money number and the amount, then dial the code shown. </p></details><details class="rv"><summary>How do I withdraw?</summary><p>Tap “Withdraw”, choose your network, enter your mobile money number and the amount, then approve with your PIN. A 2% fee applies.</p></details><details class="rv"><summary>I forgot my PIN</summary><p>Sign in, open Settings, tap Forgot PIN, and use the code we email you.</p></details><details class="rv"><summary>I forgot my password</summary><p>On the sign-in screen enter your number, tap Forgot password, and use the code we email you.</p></details><details class="rv"><summary>The code did not arrive</summary><p>Check your spam folder, wait a minute, then ask again.</p></details><details class="rv"><summary>How does Osusu work?</summary><p>One person creates a group and shares the code. When it starts, everyone pays the same amount each round and one member receives the pot, in the order they joined.</p></details><details class="rv"><summary>Can I delete my account?</summary><p>Yes. Go to Settings, then Delete account. Finish any running Osusu group first.</p></details></section>
+ <section class="wrap s-contact rv"><h2>Contact us</h2><p>Leave a message and how to reach you.</p>
+  <form id="contact" novalidate><label>Your name<input name="cname" maxlength="60" autocomplete="name"></label><label>Phone or email<input name="ccontact" maxlength="80"></label><label class="all">Message<textarea name="cmessage" rows="4" maxlength="1000"></textarea></label><button class="s-btn lg">Send message</button><p id="cmsg" role="status"></p></form></section>
+ </div>
+ <footer class="wrap"><nav class="s-foot" aria-label="Footer"><a href="../about/">About</a><a href="../personal/">Personal</a><a href="../business/">Business</a><a href="../security/">Security</a><a href="../pricing/">Pricing</a><a href="../help/">Help and contact</a></nav><i>Together for a Digital Sierra Leone</i><span class="flag"></span><button class="s-btn" data-start="signup">Join SL Pay Today →</button><small>Company names and logos belong to their owners; SL Pay is not affiliated with them.</small></footer>
+
+<aside class="get-app getcard" id="getcard" aria-label="Get the Android app">
+  <img src="../icons/icon-192.png" alt="" width="44" height="44">
+  <span><b>Get the SL Pay app</b><a href="../download/">How to install</a></span>
+  <a class="s-btn" data-apk href="https://github.com/baklash14-creator/Sl-pay/releases/download/sl-pay-android-beta/SL-Pay.apk" download>Download</a>
+  <button type="button" id="getclose" aria-label="Hide">×</button>
+ </aside>
+</div>
+<script src="../config.js"></script>
+<script src="../js/site.js"></script>
+</body>
+</html>
