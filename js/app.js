@@ -1497,10 +1497,10 @@ const site=$("#site");
 const showSite=on=>{site.classList.toggle("gone",!on);site.inert=!on;$("#app").inert=on};
 const PAGES=["home","about","personal","business","security","pricing","help","download"];
 const seen=new IntersectionObserver(list=>list.forEach(x=>{if(x.isIntersecting){x.target.classList.add("shown");seen.unobserve(x.target)}}),{root:site,threshold:.12});
-/* Each tab now has its own page (security/, about/ ...). Old #security style links go there. */
+/* Each tab now has its own file in pages/ (pages/security.html ...). Old #security style links go there. */
 function route(){
  const h=location.hash.slice(1),name="home";
- if(PAGES.includes(h)){location.replace(h+"/");return}
+ if(PAGES.includes(h)){location.replace("pages/"+h+".html");return}
  site.querySelectorAll(".s-nav nav a").forEach(a=>a.toggleAttribute("aria-current",a.getAttribute("href")==="#"+name));
  $(".s-nav").classList.remove("open");$("#menu").setAttribute("aria-expanded","false");
  site.scrollTo({top:0,behavior:"instant"});
