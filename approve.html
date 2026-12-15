@@ -15,6 +15,7 @@ h1{font-size:20px;margin:0 0 6px}p{margin:8px 0;color:var(--mute)}
 .code{font-size:30px;font-weight:800;letter-spacing:4px;text-align:center;margin:14px 0;color:var(--ink)}
 label{display:block;font-size:13px;color:var(--mute);margin:14px 0 4px}
 input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:transparent;color:var(--ink)}
+input.otp{text-align:center;font-size:22px;letter-spacing:6px}
 button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:12px;font:inherit;font-weight:700;background:var(--green);color:#fff;cursor:pointer}
 button.alt{background:transparent;color:var(--ink);border:1px solid var(--line);margin-top:10px}
 button:disabled{opacity:.6}.err{color:var(--red);min-height:1.3em;margin-top:10px;font-size:14px}.ok{color:var(--green);font-weight:700}
@@ -35,7 +36,7 @@ let session=null;try{session=JSON.parse(localStorage.getItem("slpay.session"))}c
 const saveSession=s=>{session=s;try{s?localStorage.setItem("slpay.session",JSON.stringify(s)):localStorage.removeItem("slpay.session")}catch(e){}};
 async function post(path,body,tok){
  try{const r=await fetch(CONFIG.url+path,{method:"POST",headers:{apikey:CONFIG.key,Authorization:"Bearer "+(tok||CONFIG.key),"Content-Type":"application/json"},body:JSON.stringify(body)});
-  const d=await r.json().catch(()=>({}));return r.ok?d:{error:"Something went wrong. Please try again.",status:r.status}}
+  const d=await r.json().catch(()=>({}));return r.ok?d:{error:d.error||"Something went wrong. Please try again.",status:r.status}}
  catch(e){return{error:"No internet connection. Try again."}}}
 async function token(){
  if(!session)return null;
@@ -64,19 +65,43 @@ function signin(msg){
   if(r.session){saveSession(r.session);return start()}
   b.disabled=false;$("#e").textContent=r.error||"Could not sign in."}}
 
+// Step 1: show the terminal code and ask for an emailed verification code.
 function confirm(r){
  m.innerHTML=`<h1>Allow terminal access?</h1><p>A terminal window wants to connect to <b>${esc(r.school)}</b> to see its API requests and manage fee requests.</p>
  <div class="code">${esc(r.code)}</div>
  <p>Only allow it if this is the same code shown in your terminal and you started it yourself.</p>
- <form id="f" novalidate><label for="n">Your 4-digit PIN</label><input id="n" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="PIN">
- <div class="err" id="e"></div><button id="a">Allow</button><button type="button" class="alt" id="d">Deny</button></form>`;
+ <div class="err" id="e"></div>
+ <button id="s">Email me a verification code</button>
+ <button type="button" class="alt" id="d">Deny</button>`;
  $("#d").onclick=()=>done("&#10005;","Not allowed","You can close this page. The code expires in a few minutes.");
- $("#f").onsubmit=async ev=>{ev.preventDefault();const pin=$("#n").value.trim();
-  if(!/^\d{4}$/.test(pin))return $("#e").textContent="Enter your 4 digits.";
+ $("#s").onclick=()=>sendCode(r)}
+
+async function sendCode(r){
+ const b=$("#s");b.disabled=true;$("#e").textContent="";
+ const d=await server({action:"cli_send_code",code:r.code});
+ if(d.signout){saveSession(null);return signin("Please sign in again.")}
+ if(d.error){b.disabled=false;return $("#e").textContent=typeof d.error==="string"?d.error:"Could not send the code."}
+ verify(r,d.email_hint)}
+
+// Step 2: type the code from the email, then allow.
+function verify(r,hint){
+ m.innerHTML=`<h1>Check your email</h1><p>We sent a 6-digit code${hint?" to <b>"+esc(hint)+"</b>":" to your email"}. It expires in a few minutes. Check your spam folder too.</p>
+ <div class="code">${esc(r.code)}</div>
+ <form id="f" novalidate><label for="n">Verification code</label><input id="n" class="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+ <div class="err" id="e"></div><button id="a">Allow</button>
+ <button type="button" class="alt" id="rs">Send a new code</button>
+ <button type="button" class="alt" id="d">Deny</button></form>`;
+ $("#n").focus();
+ $("#d").onclick=()=>done("&#10005;","Not allowed","You can close this page. The code expires in a few minutes.");
+ $("#rs").onclick=async()=>{const b=$("#rs");b.disabled=true;
+  const d=await server({action:"cli_send_code",code:r.code});
+  b.disabled=false;$("#e").textContent=d.error?(typeof d.error==="string"?d.error:"Could not send a new code."):"A new code was sent."};
+ $("#f").onsubmit=async ev=>{ev.preventDefault();const otp=$("#n").value.replace(/\s+/g,"");
+  if(!/^\d{6}$/.test(otp))return $("#e").textContent="Enter the 6 digits from the email.";
   const b=$("#a");b.disabled=true;
-  const d=await server({action:"cli_decide",code:r.code,pin,allow:true});
+  const d=await server({action:"cli_decide",code:r.code,otp,allow:true});
   if(d.signout){saveSession(null);return signin("Please sign in again.")}
-  if(d.error){b.disabled=false;$("#n").value="";return $("#e").textContent=d.error}
+  if(d.error){b.disabled=false;$("#n").value="";return $("#e").textContent=typeof d.error==="string"?d.error:"Wrong or expired code."}
   done("&#10003;","Allowed","Go back to your terminal. It will log in by itself. You can close this page.")}}
 start();
 </script>
