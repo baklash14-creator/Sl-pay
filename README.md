@@ -90,8 +90,11 @@ All balance changes happen inside database functions in one transaction, so a pa
 ## Repository layout
 
 ```
-index.html, approve.html   the website, and the terminal approval page
-css/  js/  img/  icons/    styles, app code, pictures
+index.html, approve.html   the app and Home page, and the terminal approval page
+about/ personal/ business/ security/ pricing/ help/ download/
+                           one folder per website tab, each with its own index.html
+                           (security/index.html opens at /security/)
+css/  js/  img/  icons/    styles, app code, pictures (js/site.js runs the tab pages)
 config.js                  Supabase address and public key
 manifest.json, sw.js       installable app and offline cache
 cli/slpay.mjs              the terminal tool

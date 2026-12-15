@@ -1497,9 +1497,10 @@ const site=$("#site");
 const showSite=on=>{site.classList.toggle("gone",!on);site.inert=!on;$("#app").inert=on};
 const PAGES=["home","about","personal","business","security","pricing","help","download"];
 const seen=new IntersectionObserver(list=>list.forEach(x=>{if(x.isIntersecting){x.target.classList.add("shown");seen.unobserve(x.target)}}),{root:site,threshold:.12});
+/* Each tab now has its own page (security/, about/ ...). Old #security style links go there. */
 function route(){
- const h=location.hash.slice(1),name=PAGES.includes(h)?h:"home";
- site.querySelectorAll(".s-page").forEach(s=>s.hidden=s.dataset.page!==name);
+ const h=location.hash.slice(1),name="home";
+ if(PAGES.includes(h)){location.replace(h+"/");return}
  site.querySelectorAll(".s-nav nav a").forEach(a=>a.toggleAttribute("aria-current",a.getAttribute("href")==="#"+name));
  $(".s-nav").classList.remove("open");$("#menu").setAttribute("aria-expanded","false");
  site.scrollTo({top:0,behavior:"instant"});
@@ -1527,13 +1528,11 @@ site.addEventListener("click",e=>{
  const b=e.target.closest("[data-start]");if(!b)return;
  showSite(false);if(!me&&!busy)b.dataset.start==="signup"?signup():login();
 });
-$("#contact").onsubmit=async e=>{
- e.preventDefault();const f=e.target,msg=$("#cmsg"),b=f.querySelector("button");if(b.disabled)return;
- b.disabled=true;msg.className="";msg.textContent="Sending…";
- const r=await post("/rest/v1/rpc/slp_contact",{p_name:f.cname.value,p_contact:f.ccontact.value,p_message:f.cmessage.value});
- b.disabled=false;msg.className=r.error?"bad":"good";msg.textContent=r.error||"Thank you. Your message was sent.";
- if(!r.error)f.reset();
-};
+/* the contact form now lives on help/ and is handled by js/site.js */
 $("#app").addEventListener("click",e=>{if(e.target.closest("[data-site]"))showSite(true)});
-showSite(!pendingPay&&!inApp);
+/* Login / Get Started on the other pages send people here as ?start=login or ?start=signup */
+const startQ=new URLSearchParams(location.search).get("start");
+if(startQ)history.replaceState(null,"",location.pathname+location.hash);
+showSite(!pendingPay&&!inApp&&!startQ);
+if(startQ&&!me&&!busy)startQ==="signup"?signup():login();
 route();
