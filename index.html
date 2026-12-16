@@ -18,6 +18,16 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/style.css">
 <style>body{margin:0}[hidden]{display:none!important}</style>
+<style>
+#slpay-form{max-width:520px;margin:16px 0 32px;padding:20px;background:#fff;color:#10231d;border:1px solid #d5e5df;border-radius:14px}
+#slpay-form label{display:block;margin:12px 0 4px;font-weight:600}
+#slpay-form input,#slpay-form textarea{width:100%;box-sizing:border-box;padding:11px 12px;font:inherit;font-size:16px;color:#10231d;background:#fff;border:1px solid #b7ccc4;border-radius:8px}
+#slpay-form input:focus,#slpay-form textarea:focus{outline:2px solid #00c878;border-color:#064a3c}
+#slpay-form button{width:100%;margin-top:14px;padding:12px;font:inherit;font-weight:700;color:#fff;background:#064a3c;border:0;border-radius:8px;cursor:pointer}
+#slpay-form button:disabled{opacity:.6;cursor:wait}
+#slpay-form small{display:block;margin-top:10px}
+#slpay-status{margin:10px 0 0;font-weight:600}
+</style>
 </head>
 <body>
 <!--app-->
@@ -47,6 +57,22 @@
  <section class="wrap" id="s-agents"><span class="s-kicker">Agents</span><h2>Cash in and cash out with an agent</h2><ul class="s-grid"><li><b>Put cash in</b>Enter the agent's code and your PIN, then hand over the cash. The money moves to your wallet when the agent confirms.</li><li><b>Take cash out</b>Enter the agent's code and your PIN. Your money is held until the agent gives you the cash and confirms.</li><li><b>Become an agent</b>Shops can ask the SL Pay team for their own agent code and QR.</li></ul></section>
  <section class="wrap s-split"><div class="rv"><span class="s-kicker">New</span><h2>Osusu, on your phone</h2><p>Save with people you know. Everyone pays the same amount each round, and one member takes the whole pot, in turn. SL Pay keeps the list so nobody has to.</p><button class="s-btn" data-start="signup">Start a group →</button></div>
   <ol class="ring3 rv" aria-label="How an Osusu round works"><li><b>1</b>Invite friends with a code</li><li><b>2</b>Everyone pays with their PIN</li><li><b>3</b>The next person gets the pot</li></ol></section>
+ <section class="wrap" id="s-contact"><span class="s-kicker">Contact</span><h2>Send us a message</h2>
+  <form id="slpay-form" action="https://formspree.io/f/mqpbllqb" method="POST">
+   <label for="sp-name">Full name</label>
+   <input id="sp-name" type="text" name="name" autocomplete="name" required>
+   <label for="sp-email">Email</label>
+   <input id="sp-email" type="email" name="email" autocomplete="email" required>
+   <label for="sp-phone">Phone (optional)</label>
+   <input id="sp-phone" type="tel" name="phone" autocomplete="tel" placeholder="+232">
+   <label for="sp-message">Message</label>
+   <textarea id="sp-message" name="message" rows="5" required></textarea>
+   <input type="hidden" name="_subject" value="New message from the SL Pay website">
+   <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" style="display:none">
+   <small>Never send your PIN, password or card details here.</small>
+   <button type="submit">Send message</button>
+   <p id="slpay-status" role="status"></p>
+  </form></section>
  </div>
  <footer class="wrap"><nav class="s-foot" aria-label="Footer"><a href="pages/about.html">About</a><a href="pages/personal.html">Personal</a><a href="pages/business.html">Business</a><a href="pages/security.html">Security</a><a href="pages/pricing.html">Pricing</a><a href="pages/help.html">Help and contact</a><a href="pages/sitemap.html">Site map</a></nav><i>Together for a Digital Sierra Leone</i><span class="flag"></span><button class="s-btn" data-start="signup">Join SL Pay Today →</button><small>Company names and logos belong to their owners; SL Pay is not affiliated with them.</small></footer>
 
@@ -83,6 +109,28 @@
 <script src="js/app.js"></script>
 <script src="loans.js"></script>
 <script src="kyc.js"></script>
+<script>
+(function(){
+ var form=document.getElementById('slpay-form');
+ if(!form)return;
+ var status=document.getElementById('slpay-status'),button=form.querySelector('button');
+ form.addEventListener('submit',async function(e){
+  e.preventDefault();
+  button.disabled=true;
+  status.textContent='Sending...';
+  try{
+   var res=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{Accept:'application/json'}});
+   if(!res.ok)throw new Error('Request failed');
+   form.reset();
+   status.textContent='Thank you. Your message has been sent.';
+  }catch(err){
+   status.textContent='Sorry, your message was not sent. Please try again.';
+  }finally{
+   button.disabled=false;
+  }
+ });
+})();
+</script>
 <script>if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js")</script>
 </body>
 </html>
