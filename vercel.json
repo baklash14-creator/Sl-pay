@@ -1,9 +1,0 @@
-{
-  "redirects": [
-    {
-      "source": "/((?!maintenance\\.html|sw\\.js|service-worker\\.js).*)",
-      "destination": "/maintenance.html",
-      "permanent": false
-    }
-  ]
-}
