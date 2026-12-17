@@ -2,30 +2,63 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Cache-Control" content="no-cache">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#063c35">
 <title>SL Pay | Under maintenance</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0}
-body{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:20px;background:#063c35;color:#071b24;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-.card{width:100%;max-width:420px;background:#fff;border-radius:24px;padding:40px 28px;text-align:center}
-.icon{width:96px;height:96px;margin:0 auto 24px;border-radius:28px;background:#c8f25c;display:grid;place-items:center}
-.icon svg{width:52px;height:52px;animation:turn 8s linear infinite}
-@keyframes turn{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.icon svg{animation:none}}
-.brand{font-weight:800;letter-spacing:.08em;font-size:13px;color:#00935a;margin-bottom:8px}
-h1{font-size:27px;line-height:1.2;color:#063c35;margin-bottom:14px}
+body{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:20px;overflow-x:hidden;background:linear-gradient(135deg,#063c35,#0a5c4a,#042923,#063c35);background-size:300% 300%;animation:bg 14s ease infinite;font-family:Poppins,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+@keyframes bg{50%{background-position:100% 100%}}
+.bubble{position:fixed;bottom:-80px;border-radius:50%;background:#c8f25c;opacity:.13;animation:rise linear infinite;pointer-events:none}
+.bubble:nth-of-type(1){left:8%;width:40px;height:40px;animation-duration:13s}
+.bubble:nth-of-type(2){left:28%;width:18px;height:18px;animation-duration:9s;animation-delay:2s}
+.bubble:nth-of-type(3){left:55%;width:60px;height:60px;animation-duration:17s;animation-delay:1s}
+.bubble:nth-of-type(4){left:74%;width:26px;height:26px;animation-duration:11s;animation-delay:4s}
+.bubble:nth-of-type(5){left:90%;width:46px;height:46px;animation-duration:15s;animation-delay:3s}
+@keyframes rise{to{transform:translateY(-120vh)}}
+.card{position:relative;width:100%;max-width:420px;background:#fff;border-radius:28px;padding:38px 26px;text-align:center;box-shadow:0 30px 70px #0006;animation:in .8s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes in{from{opacity:0;transform:translateY(40px) scale(.94)}}
+.icon{position:relative;width:100px;height:100px;margin:0 auto 24px;border-radius:30px;background:#c8f25c;display:grid;place-items:center;animation:float 3s ease-in-out infinite}
+.icon::before,.icon::after{content:"";position:absolute;inset:0;border-radius:30px;border:3px solid #c8f25c;animation:ring 2.4s ease-out infinite}
+.icon::after{animation-delay:1.2s}
+@keyframes ring{to{transform:scale(1.55);opacity:0}}
+@keyframes float{50%{transform:translateY(-8px)}}
+.icon img{width:100%;height:100%;border-radius:30px;object-fit:cover}
+.photo{display:block;width:100%;height:160px;object-fit:cover;border-radius:18px;margin-bottom:22px;animation:up .8s ease .2s both}
+.brand{font-weight:800;letter-spacing:.2em;font-size:13px;color:#00935a;margin-bottom:8px}
+h1{font-size:27px;line-height:1.2;color:#063c35;margin-bottom:12px}
 p{font-size:16px;line-height:1.55;color:#33474e}
-.safe{margin-top:22px;background:#d9fbea;border-radius:14px;padding:14px;color:#063c35;font-weight:600}
-.warn{margin-top:12px;background:#fff6e5;border-radius:14px;padding:14px;color:#7a4b00;font-size:14px}
+.bar{height:8px;margin:22px 0 6px;border-radius:9px;background:#e6efec;overflow:hidden}
+.bar i{display:block;height:100%;width:40%;border-radius:9px;background:linear-gradient(90deg,#00935a,#c8f25c);animation:slide 1.8s ease-in-out infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+.small{font-size:13px;color:#5b6f76}
+.dots b{animation:blink 1.4s infinite}
+.dots b:nth-child(2){animation-delay:.2s}
+.dots b:nth-child(3){animation-delay:.4s}
+@keyframes blink{40%{opacity:.15}}
+.safe,.warn{border-radius:14px;padding:14px;animation:up .7s ease both}
+.safe{margin-top:20px;background:#d9fbea;color:#063c35;font-weight:600;animation-delay:.4s}
+.warn{margin-top:12px;background:#fff6e5;color:#7a4b00;font-size:14px;animation-delay:.6s}
+@keyframes up{from{opacity:0;transform:translateY(16px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}.bubble{display:none}}
+h1{font-size:30px;font-weight:800;letter-spacing:-.02em;background:linear-gradient(90deg,#063c35,#00935a,#063c35);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 4s linear infinite,up .7s ease .3s}
+@keyframes shine{to{background-position:200% center}}
+.brand{font-size:15px}
+p{line-height:1.65}
+@media(prefers-reduced-motion:reduce){h1{animation:none}}
 </style>
 </head>
 <body>
+<i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i>
 <main class="card">
-  <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#063c35" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.26 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.18V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.82 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>
+  <div class="icon"><img src="https://slpay.vercel.app/icons/icon-192.png" alt="SL Pay logo"></div>
   <div class="brand">SL PAY</div>
-  <h1>We're under maintenance</h1>
-  <p>We're making SL Pay safer and better. The app is closed for now. Please come back later.</p>
+  <img class="photo" src="https://slpay.vercel.app/img/hero.jpg" alt="People using SL Pay">
+  <h1>We'll be back soon</h1>
+  <p>Please wait. We're making SL Pay <strong>safer and better</strong> for you. Thank you for your patience. 💚</p>
+  <div class="bar"><i></i></div>
+  <p class="small">Working on it<span class="dots"><b>.</b><b>.</b><b>.</b></span></p>
   <p class="safe">Sending, withdrawals and new deposits are paused.</p>
   <p class="warn">SL Pay will never ask for your PIN, password or code. Don't share them with anyone.</p>
 </main>
