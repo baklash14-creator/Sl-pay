@@ -289,6 +289,7 @@ async function adminPage(args){
   <div class="minis">${mini("Users",a.users)}${mini("Transactions",a.transactions)}${mini("In savings",le(a.savings))}</div></div>
  <div class="two">${todo("cash","Loan requests","data-adminloans","nloan")}${todo("shield","ID checks","data-adminkyc","nkyc")}</div>
  <div class="card"><div class="top"><b style="flex:1">Last 7 days</b><small>${week} transaction${week===1?"":"s"}</small></div><div class="chart">${a.days.map(d=>`<div><small>${d.n}</small><i style="height:${d.n/top*70}%"></i><small>${new Date(d.d).toLocaleDateString("en-GB",{weekday:"short"})}</small></div>`).join("")}</div></div>
+ <div class="two">${todo("cash","Giveaway: NLe 1 to every user","data-admingift","ngift")}</div>
  <h3>Users</h3><input id="usearch" type="search" placeholder="Search by name or number" aria-label="Search users" autocomplete="off">
  <div class="list">${a.people.map(u=>`<button type="button" class="row" data-user="${u.phone}" data-find="${esc((u.name+" "+u.phone).toLowerCase())}"><span class="avatar">${initials(u.name)}</span><span class="grow"><b>${esc(u.name)}</b><small>${u.phone}</small></span><span class="end"><span class="money">${le(u.balance)}</span>${u.frozen?`<small class="tag">Frozen</small>`:""}</span></button>`).join("")}<small id="nouser" hidden>No user matches.</small></div>
  <h3>Messages</h3>${a.messages.length?`<div class="list">${a.messages.map(m=>`<div class="row"><span class="grow"><b>${esc(m.name)}</b><small>${esc(m.contact)}</small><span class="msg">${esc(m.message)}</span></span></div>`).join("")}</div>`:"<small>No messages yet.</small>"}`);
@@ -297,6 +298,7 @@ async function adminPage(args){
  p.onclick=e=>{if(e.target.closest("[data-back]"))return back();
   if(e.target.closest("[data-adminloans]"))return adminLoansPage();
   if(e.target.closest("[data-adminkyc]"))return adminKycPage();
+  if(e.target.closest("[data-admingift]"))return giveawaySheet();
   const row=e.target.closest("[data-user]");if(!row)return;
   const u=a.people.find(u=>u.phone===row.dataset.user);
   sheet(`<h2>${esc(u.name)}</h2><small>${u.phone}${u.frozen?" · Frozen":""}</small>${kv("Balance",le(u.balance))}
@@ -305,11 +307,28 @@ async function adminPage(args){
   $("#uagent").onclick=()=>makeAgentSheet(u.phone);
   $("#ufreeze").onclick=()=>{closeSheet();adminPage({to:u.phone})};
  };
+ loanRpc("slp_giveaway").then(x=>{const el=$("#ngift");if(el)el.textContent=x.error?"Tap to open":x.paid?"Paid to "+x.users+" users":"Not paid yet"});
  /* how many are waiting, filled in once the page is up */
  [["slp_loan_admin_list","nloan"],["slp_kyc_admin_list","nkyc"]].forEach(async([fn,id])=>{
   const x=await loanRpc(fn),el=$("#"+id);if(!el)return;
   const n=x.pending?.length;el.textContent=n===undefined?"Tap to open":n?n+" waiting":"Nothing waiting";el.classList.toggle("hot",n>0);
  });
+}
+
+/* admin only: pay the giveaway once. The server checks the admin, the PIN and that it was not paid before. */
+async function giveawaySheet(){
+ const x=await loanRpc("slp_giveaway");
+ if(!me)return;if(loanDead(x))return;if(x.error)return toast(x.error);
+ sheet(`<h2>SL Pay giveaway</h2>${x.paid?`<small>Already paid to ${x.users} users. It cannot be paid again.</small>`
+  :`${kv("Each user gets",le(x.amount))}${kv("Users",x.users)}${kv("Total",le(x.amount*x.users))}<small>Frozen accounts are skipped. This can be paid only once and cannot be undone.</small><button type="button" class="btn" style="margin-top:16px" id="giftgo">Pay all users</button>`}
+  <button type="button" class="btn alt" style="margin-top:10px" id="close">Close</button>`);
+ $("#close").onclick=closeSheet;
+ if(!x.paid)$("#giftgo").onclick=()=>{closeSheet();askPin("Enter your PIN","Pay "+le(x.amount)+" to "+x.users+" users",async pin=>{
+  const r=await loanRpc("slp_giveaway",{p_pin:pin});
+  if(r.signout){expire(r.error);return}
+  if(r.error)return r.error;
+  closePin();toast("Giveaway paid to "+r.users+" users");await act("state");render(false);adminPage();
+ })};
 }
 
 /* ---------- agents: every agent has an agent code ---------- */
@@ -456,6 +475,7 @@ function homeView(){
  <div class="quickrow">${[["send","Send",'data-go="send"'],["in","Request",'data-request'],["qr","Pay",'data-scan'],["more","More",'data-tab="1"']].map(x=>tile(x,"pillbtn")).join("")}</div>
  ${me.frozen?`<div class="err">Your account is frozen. Payments are paused.</div>`:""}
  ${me.requests.map(r=>`<div class="card req"><div><b>${esc(r.name)}</b> asks for <b>${le(r.amt)}</b>${r.note?`<br><small>${esc(r.note)}</small>`:""}</div><div class="pills"><button class="pill on" data-pay-req="${r.id}">Pay</button><button class="pill" data-no-req="${r.id}">Decline</button></div></div>`).join("")}
+ ${Date.now()<Date.parse("2027-01-16")?`<img src="img/giveaway.jpg" width="1080" height="1080" alt="SL Pay giveaway: admin is giving every user NLe 1" style="display:block;width:100%;max-width:420px;height:auto;margin:16px auto 0;border-radius:20px">`:""}
  <div class="sec"><h3>See what you can do</h3></div>
  <div class="authshots"><button type="button" data-details><img src="img/app-wallet.jpg" width="585" height="1170" alt="">Wallet</button><button type="button" data-go="send"><img src="img/app-send.jpg" width="585" height="1170" alt="">Send money</button><button type="button" data-qr><img src="img/app-qr.jpg" width="585" height="1170" alt="">QR code</button></div>
  <div class="svcbox">${QUICK.map(x=>tile(x)).join("")}</div>
