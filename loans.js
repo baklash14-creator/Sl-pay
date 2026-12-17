@@ -1,4 +1,3 @@
-```javascript
 /* ==========================================================
    SL PAY LOANS
    3-Month Membership Eligibility System
@@ -195,82 +194,32 @@ async function loansPage() {
   let askCard = "";
 
   if (!open) {
+    const idOk = me.kyc === "approved";
+    const rule = (ok, text) =>
+      `<small${ok ? ' class="ok"' : ""}>${ok ? "✓" : "•"} ${text}</small>`;
 
-    if (!membership.eligible) {
+    askCard = `
+      <div class="card">
+        <b>Borrow money</b>
 
-      askCard = `
-        <div class="card">
-          <b>Loan eligibility</b>
+        ${membership.eligible
+          ? `<div class="amt">${le(Math.min(r.limit, membership.limit))}</div>
+             <span>Your current maximum loan limit.</span>`
+          : ""}
 
-          <div class="amt">Not eligible yet</div>
+        <b>Loan rules</b>
+        ${rule(idOk, "Verify your ID. You must be 18 or older.")}
+        ${rule(membership.eligible,
+          "Be a member for at least 3 months (you: " + membership.months + " month(s)).")}
+        <small>Limit: NLe 10 after 3 months, NLe 20 after 6, NLe 30 after 9, NLe 40 after 12.</small>
+        <small>Fee: ${r.feePct}%. Repay within ${r.days} days.</small>
+        <small>An admin checks every request.</small>
 
-          <p>
-            You must be an SL Pay member
-            for at least 3 months before
-            requesting a loan.
-          </p>
-
-          <small>
-            Membership: ${membership.months} month(s).
-          </small>
-
-          <small>
-            You need ${membership.remaining}
-            more month(s) to qualify.
-          </small>
-
-          <div class="bar">
-            <i style="
-              width:${Math.min(
-                100,
-                membership.months / 3 * 100
-              )}%">
-            </i>
-          </div>
-
-          <small>
-            First loan eligibility: NLe 10
-          </small>
-        </div>
-      `;
-
-    } else {
-
-      askCard = `
-        <div class="card">
-
-          <b>Borrow money</b>
-
-          <div class="amt">
-            ${le(membership.limit)}
-          </div>
-
-          <span>
-            Your current maximum loan limit.
-          </span>
-
-          <small>
-            Membership: ${membership.months} months.
-          </small>
-
-          <small>
-            Loan fee: ${r.feePct}%
-          </small>
-
-          <small>
-            Repayment period: ${r.days} days.
-          </small>
-
-          <button
-            type="button"
-            class="btn"
-            data-loanask>
-            Ask for a loan
-          </button>
-
-        </div>
-      `;
-    }
+        <button type="button" class="btn" data-loanask>
+          ${idOk ? "Ask for a loan" : "Verify ID to get a loan"}
+        </button>
+      </div>
+    `;
   }
 
 
@@ -341,9 +290,19 @@ async function loansPage() {
 
     if (e.target.closest("[data-loanask]")) {
 
-      if (!membership.eligible) {
-        return toast("You must be a member for at least 3 months.");
+      if (me.kyc === "pending") {
+        return toast("Your ID is being checked. Try again after it is approved.");
       }
+
+      if (me.kyc !== "approved") {
+        return kycPage();
+      }
+
+      if (!membership.eligible) {
+        return toast("You can borrow after 3 months. " + membership.remaining + " month(s) to go.");
+      }
+
+      if (r.ageError) return toast(r.ageError);
 
       return loanSheet({
         ...r,
@@ -824,4 +783,3 @@ async function adminLoansPage() {
   };
 
 }
-```
