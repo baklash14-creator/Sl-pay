@@ -1459,7 +1459,7 @@ $("#app").addEventListener("click",e=>{
  if(d.noReq){b.disabled=true;act("request_decline",{id:d.noReq}).then(r=>{if(r.error)toast(r.error);if(me)render(false)})}
  if("help"in d)helpPage();
  if("tier"in d)tierPage();
- if("invitefriends"in d)shareText(INVITE);
+ if("invitefriends"in d)invitePage();
  if("forgotpin"in d)forgotPin();
  if("bio"in d)bioSheet();
  if("admin"in d)adminPage();
