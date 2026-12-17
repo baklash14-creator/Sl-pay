@@ -49,7 +49,7 @@ async function rpc(action,args={}){
 }
 const server=async(body,signedIn)=>post("/functions/v1/auth",body,signedIn?await token():null);
 const apply=m=>{m.photo=db.photos[m.phone];me=m};
-function expire(msg){setSession(null);me=null;closePin();closeSheet();back();login();toast(msg||ENDED.error)}
+function expire(msg){pushDrop();setSession(null);me=null;closePin();closeSheet();back();login();toast(msg||ENDED.error)}
 /* run a signed-in action and keep `me` up to date */
 async function act(action,args){
  const phone=me?.phone,r=await rpc(action,args);
@@ -229,10 +229,10 @@ function enter(m){
  $("#auth").classList.add("gone");$("#auth").inert=true;
  back();render();countTo(0);
  const n=me.notes.find(n=>!n.read);if(n)setTimeout(()=>toast(n.msg),700);
- checkDeposits();
+ checkDeposits();pushSync();
  openPendingPay();
 }
-function logout(){const t=session?.access_token;if(t)post("/auth/v1/logout?scope=local",{},t);setSession(null);me=null;closeSheet();back();login()}
+function logout(){pushDrop();const t=session?.access_token;if(t)post("/auth/v1/logout?scope=local",{},t);setSession(null);me=null;closeSheet();back();login()}
 const forms={
  name(){const name=$("#name").value.trim(),phone=$("#phone").value.trim(),email=$("#email").value.trim().toLowerCase(),alias=$("#alias").value.trim().toLowerCase().replace(/^@/,"");
   if(name.length<3)return fail("Enter your full name.");
@@ -512,7 +512,7 @@ function settingsView(){
  return `${header()}<h2>Settings</h2>
  <div class="card" style="flex-direction:row;align-items:center"><label for="photo" class="photo">${avatar()}<small>Change</small></label><input type="file" id="photo" accept="image/*" hidden><span style="min-width:0"><b>${esc(me.name)}</b><br><small>+232 ${me.phone.slice(1)}${me.alias?" · @"+esc(me.alias):""}</small></span></div>
  <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("shield","Verify identity (KYC)","data-kyc",`<span class="${me.kyc==="approved"?"ok":""}">${KYC_LABEL[me.kyc||"none"]}</span>`)}${setRow("user","Invite friends","data-invitefriends")}${setRow("lock","Update PIN code",'data-change="pin"')}${PK_OK?setRow("lock","Fingerprint or Face ID","data-bio",`<span class="${bioId()?"ok":""}">${bioId()?"On":"Off"}</span>`):""}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
- <small class="grp">General</small><div class="list">${setRow("user","Agent","data-agentpage")}${setRow("school","School payments","data-school")}${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
+ <small class="grp">General</small><div class="list">${setRow("bell","Phone notifications","data-push")}${setRow("user","Agent","data-agentpage")}${setRow("school","School payments","data-school")}${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
  <div class="list">${setRow("out","Log out","data-logout")}</div>`;
 }
 const VIEWS=[homeView,servicesView,null,analyticsView,settingsView];
@@ -1463,6 +1463,7 @@ $("#app").addEventListener("click",e=>{
  if("forgotpin"in d)forgotPin();
  if("bio"in d)bioSheet();
  if("admin"in d)adminPage();
+ if("push"in d)pushSheet();
  if("agentpage"in d)agentPage();
  if("agentcash"in d)agentCashPage();
  if("loans"in d)loansPage();
