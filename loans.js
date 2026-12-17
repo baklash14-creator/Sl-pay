@@ -59,14 +59,14 @@ const loanDead = r => {
    MEMBERSHIP ELIGIBILITY
    ========================================================== */
 
-function loanMembership(joinedAt) {
+function loanMembership(joinedAt, step = 3, amount = 1000) {
 
   if (!joinedAt) {
     return {
       eligible: false,
       months: 0,
       limit: 0,
-      remaining: 3
+      remaining: step
     };
   }
 
@@ -78,7 +78,7 @@ function loanMembership(joinedAt) {
       eligible: false,
       months: 0,
       limit: 0,
-      remaining: 3
+      remaining: step
     };
   }
 
@@ -92,16 +92,16 @@ function loanMembership(joinedAt) {
 
   months = Math.max(0, months);
 
-  const tiers = Math.floor(months / 3);
+  const tiers = Math.floor(months / step);
 
   // NLe 10 = 1000 cents
-  const limit = tiers * 1000;
+  const limit = tiers * amount;
 
   return {
-    eligible: months >= 3,
+    eligible: months >= step,
     months,
     limit,
-    remaining: months >= 3 ? 0 : 3 - months
+    remaining: months >= step ? 0 : step - months
   };
 }
 
@@ -120,7 +120,7 @@ async function loansPage() {
   if (loanDead(r)) return;
   if (r.error) return toast(r.error);
 
-  const membership = loanMembership(r.joined_at);
+  const membership = loanMembership(r.joined_at, r.stepMonths, r.stepAmount);
 
   const open = r.loans.find(
     l => l.status === "pending" ||
@@ -210,8 +210,8 @@ async function loansPage() {
         <b>Loan rules</b>
         ${rule(idOk, "Verify your ID. You must be 18 or older.")}
         ${rule(membership.eligible,
-          "Be a member for at least 3 months (you: " + membership.months + " month(s)).")}
-        <small>Limit: NLe 10 after 3 months, NLe 20 after 6, NLe 30 after 9, NLe 40 after 12.</small>
+          "Be a member for at least " + (r.stepMonths || 3) + " month(s) (you: " + membership.months + " month(s)).")}
+        <small>Your limit grows by ${le(r.stepAmount || 1000)} every ${r.stepMonths || 3} month(s), up to ${le(r.maxAmount || 4000)}.</small>
         <small>Fee: ${r.feePct}%. Repay within ${r.days} days.</small>
         <small>An admin checks every request.</small>
 
@@ -299,7 +299,7 @@ async function loansPage() {
       }
 
       if (!membership.eligible) {
-        return toast("You can borrow after 3 months. " + membership.remaining + " month(s) to go.");
+        return toast("You can borrow after " + (r.stepMonths || 3) + " month(s). " + membership.remaining + " month(s) to go.");
       }
 
       if (r.ageError) return toast(r.ageError);
@@ -782,4 +782,231 @@ async function adminLoansPage() {
 
   };
 
+}
+
+
+/* ==========================================================
+   ADMIN TOOLS
+   Every action is checked again by the database (slp_admin).
+   ========================================================== */
+
+const adm = (action, args = {}, pin = null) =>
+  loanRpc("slp_admin", { p_action: action, p_args: args, p_pin: pin });
+
+async function admGet(action, args) {
+  const x = await adm(action, args);
+  if (!me || loanDead(x)) return null;
+  if (x.error) { toast(x.error); return null; }
+  return x;
+}
+
+function admPin(label, action, args, done) {
+  closeSheet();
+  askPay("Enter your PIN", label, async pin => {
+    const x = await adm(action, args, pin);
+    if (loanDead(x)) return x.error;
+    if (x.error) return x.error;
+    closePin();
+    toast("Done");
+    done();
+  });
+}
+
+function admSheet(html) {
+  sheet(html + `<button type="button" class="btn alt" style="margin-top:10px" id="close">Close</button>`);
+  $("#close").onclick = closeSheet;
+}
+
+const admRow = (label, value) =>
+  `<div class="row"><span class="grow">${label}</span><span class="end"><b>${value}</b></span></div>`;
+
+async function admTools() {
+  page("Admin tools", `<small>Loading...</small>`);
+  const [d, m] = await Promise.all([admGet("dashboard"), admGet("get_maintenance")]);
+  if (!d || !m) return;
+  const b = (k, t) => `<button type="button" class="btn alt" style="margin-top:10px" data-adm="${k}">${t}</button>`;
+  const p = page("Admin tools", `
+    <div class="list">
+      ${admRow("Users", d.users)}
+      ${admRow("Money in all wallets", le(d.wallets))}
+      ${admRow("Loans owed to you", le(d.owed))}
+      ${admRow("Late loans", d.late)}
+      ${admRow("Deposits today", le(d.deposits))}
+      ${admRow("Withdrawals today", le(d.withdrawals))}
+    </div>
+    ${b("all", "Message everyone")}
+    ${b("users", "Users: message, balance, loans")}
+    ${b("rules", "Loan rules")}
+    ${b("maint", m.on ? "Maintenance is ON. Turn off" : "Maintenance is off. Turn on")}
+    ${b("log", "Activity log")}
+  `);
+  p.onclick = e => {
+    if (e.target.closest("[data-back]")) return adminPage();
+    const k = e.target.closest("[data-adm]")?.dataset.adm;
+    if (k === "all") admMessage();
+    if (k === "users") admUsers();
+    if (k === "rules") admRules();
+    if (k === "log") admLog();
+    if (k === "maint") admPin(m.on ? "Turn maintenance off" : "Turn maintenance on. Users will not be able to move money",
+      "maintenance", { on: !m.on }, admTools);
+  };
+}
+
+function admMessage(u) {
+  admSheet(`
+    <h2>${u ? "Message " + esc(u.name) : "Message everyone"}</h2>
+    <form class="col" novalidate>
+      ${field("atext", "Message", 'maxlength="500"')}
+      ${ERR}
+      <button class="btn">${u ? "Send" : "Send to all users"}</button>
+    </form>`);
+  let armed = !!u;
+  $("#sheet form").onsubmit = async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector(".btn");
+    if (btn.disabled) return;
+    if (!armed) { armed = true; btn.textContent = "Tap again to send to everyone"; return; }
+    btn.disabled = true;
+    const x = await adm("message", { id: u ? u.id : null, text: $("#atext").value });
+    if (loanDead(x)) return;
+    if (x.error) { btn.disabled = false; return loanError("#sheet", x.error); }
+    closeSheet();
+    toast(u ? "Message sent" : "Sent to " + x.sent + " users");
+  };
+}
+
+async function admUsers() {
+  page("Users", `<small>Loading...</small>`);
+  let r = await admGet("search", { q: "" });
+  if (!r) return;
+  const rows = list => list.map(u => `
+    <button type="button" class="row" data-u="${u.id}">
+      <span class="grow"><b>${esc(u.name)}</b><small>${esc(u.phone)}${u.frozen ? " · Frozen" : ""}</small></span>
+      <span class="end"><span class="money">${le(u.balance)}</span></span>
+    </button>`).join("") || "<small>No user matches.</small>";
+  const p = page("Users", `
+    <input id="asearch" type="search" placeholder="Search by name or number" aria-label="Search users" autocomplete="off">
+    <div class="list" id="alist">${rows(r.people)}</div>`);
+  let n = 0, timer;
+  p.oninput = e => {
+    if (e.target.id !== "asearch") return;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const mine = ++n, x = await admGet("search", { q: e.target.value });
+      const el = $("#alist");
+      if (x && el && mine === n) el.innerHTML = rows(x.people);
+    }, 300);
+  };
+  p.onclick = e => {
+    if (e.target.closest("[data-back]")) { p.oninput = null; return admTools(); }
+    const id = e.target.closest("[data-u]")?.dataset.u;
+    if (id) { p.oninput = null; admUser(id); }
+  };
+}
+
+async function admUser(id) {
+  page("User", `<small>Loading...</small>`);
+  const u = await admGet("user", { id });
+  if (!u) return;
+  const p = page("User", `
+    <div class="card">
+      <b>${esc(u.name)}</b>
+      <div class="amt">${le(u.balance)}</div>
+      <small>${esc(u.phone)} · Joined ${dayOf(u.joined)} · ID: ${esc(u.kyc)}${u.frozen ? " · Frozen" : ""}</small>
+      <button type="button" class="btn" data-msg>Send message</button>
+      <button type="button" class="btn alt" data-bal>Fix balance</button>
+    </div>
+    <h3>Loans</h3>
+    ${u.loans.map(l => `
+      <div class="card">
+        <b>${le(l.amount)} · ${LOAN_LABEL[l.status] || esc(l.status)}</b>
+        <small>${esc(l.purpose)} · ${when(l.at)}</small>
+        ${l.status === "approved" ? `<button type="button" class="btn alt" data-rev="${l.id}" data-amt="${l.amount}">Reverse loan</button>` : ""}
+      </div>`).join("") || "<small>No loans.</small>"}
+    <h3>History</h3>
+    ${u.history.length ? `<div class="list">${u.history.map(t => `
+      <div class="row"><span class="grow"><b>${esc(t.title)}</b><small>${when(t.at)}</small></span>
+      <span class="end">${t.kind === "in" ? "+" : "-"}${le(t.amount)}</span></div>`).join("")}</div>` : "<small>Nothing yet.</small>"}
+  `);
+  p.onclick = e => {
+    if (e.target.closest("[data-back]")) return admUsers();
+    if (e.target.closest("[data-msg]")) return admMessage(u);
+    if (e.target.closest("[data-bal]")) return admBalance(u);
+    const rv = e.target.closest("[data-rev]");
+    if (rv) admPin("Take back " + le(+rv.dataset.amt) + " from " + u.name + " and cancel the loan",
+      "reverse", { id: rv.dataset.rev }, () => admUser(id));
+  };
+}
+
+function admBalance(u) {
+  admSheet(`
+    <h2>Fix balance</h2>
+    <small>${esc(u.name)} has ${le(u.balance)} now. They will get a message with the reason.</small>
+    <form class="col" novalidate>
+      ${field("abal", "New balance (NLe)", 'inputmode="decimal" placeholder="e.g. 0"')}
+      ${field("awhy", "Reason", 'maxlength="140"')}
+      ${ERR}
+      <button class="btn">Continue</button>
+    </form>`);
+  $("#sheet form").onsubmit = e => {
+    e.preventDefault();
+    const raw = $("#abal").value.trim(), amount = cents(raw), reason = $("#awhy").value.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(raw)) return loanError("#sheet", "Enter the new balance.");
+    if (reason.length < 3) return loanError("#sheet", "Write the reason.");
+    admPin("Change " + u.name + " from " + le(u.balance) + " to " + le(amount),
+      "balance", { id: u.id, was: u.balance, amount, reason }, () => admUser(u.id));
+  };
+}
+
+async function admRules() {
+  const r = await admGet("get_rules");
+  if (!r) return;
+  admSheet(`
+    <h2>Loan rules</h2>
+    <small>Applies to new requests. Loans already asked for keep their fee and days.</small>
+    <form class="col" novalidate>
+      ${field("rfee", "Fee (%)", `inputmode="numeric" value="${r.fee_pct}"`)}
+      ${field("rdays", "Days to repay", `inputmode="numeric" value="${r.term_days}"`)}
+      ${field("rmonths", "Months for each step up", `inputmode="numeric" value="${r.step_months}"`)}
+      ${field("rstep", "Limit added each step (NLe)", `inputmode="decimal" value="${r.step_amount / 100}"`)}
+      ${field("rmax", "Highest loan (NLe)", `inputmode="decimal" value="${r.max_amount / 100}"`)}
+      ${ERR}
+      <button class="btn">Save</button>
+    </form>`);
+  $("#sheet form").onsubmit = e => {
+    e.preventDefault();
+    const int = id => /^\d+$/.test($(id).value.trim()) ? +$(id).value : null;
+    const a = { fee_pct: int("#rfee"), term_days: int("#rdays"), step_months: int("#rmonths"),
+                step_amount: cents($("#rstep").value), max_amount: cents($("#rmax").value) };
+    if (Object.values(a).includes(null) || !a.step_amount || !a.max_amount) return loanError("#sheet", "Fill in every box with a number.");
+    admPin("Change the loan rules", "rules", a, admTools);
+  };
+}
+
+async function admLog() {
+  page("Activity log", `<small>Loading...</small>`);
+  const r = await admGet("log");
+  if (!r) return;
+  const p = page("Activity log", r.log.length
+    ? `<div class="list">${r.log.map(x => `<div class="row"><span class="grow"><span>${esc(x.msg)}</span><small>${when(x.at)}</small></span></div>`).join("")}</div>`
+    : "<small>Nothing yet. New admin actions will show here.</small>");
+  p.onclick = e => { if (e.target.closest("[data-back]")) admTools(); };
+}
+
+/* adds the "Admin tools" button to the existing admin dashboard */
+{
+  const before = adminPage;
+  adminPage = async function (args) {
+    await before(args);
+    const top = document.querySelector(".balance.adm");
+    if (!top || document.getElementById("admtools")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn";
+    btn.id = "admtools";
+    btn.style.margin = "12px 0";
+    btn.textContent = "Admin tools";
+    btn.onclick = e => { e.stopPropagation(); admTools(); };
+    top.after(btn);
+  };
 }
