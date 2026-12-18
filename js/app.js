@@ -476,7 +476,6 @@ function homeView(){
  <div class="quickrow">${[["send","Send",'data-go="send"'],["in","Request",'data-request'],["qr","Pay",'data-scan'],["more","More",'data-tab="1"']].map(x=>tile(x,"pillbtn")).join("")}</div>
  ${me.frozen?`<div class="err">Your account is frozen. Payments are paused.</div>`:""}
  ${me.requests.map(r=>`<div class="card req"><div><b>${esc(r.name)}</b> asks for <b>${le(r.amt)}</b>${r.note?`<br><small>${esc(r.note)}</small>`:""}</div><div class="pills"><button class="pill on" data-pay-req="${r.id}">Pay</button><button class="pill" data-no-req="${r.id}">Decline</button></div></div>`).join("")}
- ${Date.now()<Date.parse("2027-01-16")?`<img src="img/giveaway.jpg" width="1080" height="1080" alt="SL Pay giveaway: admin is giving every user NLe 1" style="display:block;width:100%;max-width:420px;height:auto;margin:16px auto 0;border-radius:20px">`:""}
  <div class="sec"><h3>See what you can do</h3></div>
  <div class="authshots"><button type="button" data-details><img src="img/app-wallet.jpg" width="585" height="1170" alt="">Wallet</button><button type="button" data-go="send"><img src="img/app-send.jpg" width="585" height="1170" alt="">Send money</button><button type="button" data-qr><img src="img/app-qr.jpg" width="585" height="1170" alt="">QR code</button></div>
  <div class="svcbox">${QUICK.map(x=>tile(x)).join("")}</div>
