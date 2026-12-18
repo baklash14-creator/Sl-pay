@@ -66,7 +66,7 @@ begin
       'wallets', (select coalesce(sum(balance),0) from public.profiles),
       'owed', (select coalesce(sum(amount+fee),0) from public.loans where status='approved'),
       'late', (select count(*) from public.loans where status='approved' and due_at < now()),
-      'deposits', (select coalesce(sum(amount),0) from public.transactions where kind='in' and (title ilike '%deposit%' or title ilike '%add%money%' or title ilike '%top%up%') and created_at >= date_trunc('day', now())),
+      'deposits', (select coalesce(sum(amount),0) from public.transactions where kind='add' and created_at >= date_trunc('day', now())),
       'withdrawals', (select coalesce(sum(amount),0) from public.withdrawals where created_at >= date_trunc('day', now()) and status not in ('failed','cancelled'))));
 
   elsif p_action = 'search' then
@@ -185,8 +185,10 @@ begin
   if p_on is not null then
     if not exists(select 1 from public.profiles where id=auth.uid() and is_admin and not frozen) then return jsonb_build_object('error','Admins only.'); end if;
     update public.maintenance set is_on=p_on where id=1;
+    update private.app_flags set maintenance=p_on where id;
+    insert into private.admin_log(msg) values ('Maintenance turned '||case when p_on then 'on' else 'off' end);
   end if;
-  return jsonb_build_object('on',(select is_on from public.maintenance where id=1));
+  return jsonb_build_object('on',(select is_on from public.maintenance where id=1) or (select maintenance from private.app_flags));
 end $function$
 ;
 
@@ -195,3 +197,5 @@ drop trigger if exists loans_log on public.loans;
 create trigger loans_log after update of status on public.loans for each row execute function private.log_loan();
 revoke execute on function public.slp_admin(text,jsonb,text) from public, anon;
 grant execute on function public.slp_admin(text,jsonb,text) to authenticated, service_role;
+revoke execute on function public.slp_maintenance(boolean) from public, anon;
+grant execute on function public.slp_maintenance(boolean) to authenticated, service_role;
