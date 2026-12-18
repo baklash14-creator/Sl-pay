@@ -817,28 +817,76 @@ function admSheet(html) {
   $("#close").onclick = closeSheet;
 }
 
-const admRow = (label, value) =>
-  `<div class="row"><span class="grow">${label}</span><span class="end"><b>${value}</b></span></div>`;
+{
+  const st = document.createElement("style");
+  st.textContent = `
+  .at-tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+  .at-tile{background:var(--card);border-radius:20px;padding:16px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:600;font-size:13px;text-align:center;transition:transform .15s;color:var(--ink)}
+  .at-tile:active{transform:scale(.95)}
+  .at-tile small{color:var(--mute);font-weight:500;font-size:11px}
+  .at-tile.warn .ic{background:#d23f4522;color:var(--red)}
+  .at-pill{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 12px;font-size:12px;font-weight:700;background:#ffffff26;color:#fff;margin-top:12px}
+  .at-pill i{width:8px;height:8px;border-radius:50%;background:var(--lime)}
+  .at-pill.off i{background:#ff8a8f}
+  .adm .minis b.at-late{display:inline-block;background:var(--red);color:#fff;border-radius:99px;padding:0 12px}
+  .at-h{display:flex;align-items:center;gap:8px;margin:22px 0 8px;font:700 15px var(--display)}
+  .at-hero{text-align:center}
+  .at-hero .avatar{margin:0 auto 8px;width:56px;height:56px;font-size:20px}
+  .at-hero .amt{margin:4px 0}
+  .at-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .at-btns .btn{margin:0!important}
+  .at-loan{background:var(--card);border-radius:20px;padding:14px;margin-bottom:10px;display:flex;flex-direction:column;gap:4px}
+  .at-loan .top{display:flex;justify-content:space-between;align-items:center}
+  .at-badge{border-radius:99px;padding:3px 10px;font-size:11px;font-weight:700;background:var(--soft);color:var(--green)}
+  .at-badge.hot{background:#d23f4522;color:var(--red)}
+  .at-log{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .at-log:last-child{border:0}
+  .at-log i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--green);margin-top:5px}
+  .at-log i.m{background:var(--blue)}.at-log i.r{background:var(--red)}
+  .at-log small{display:block;color:var(--mute)}
+  .at-empty{text-align:center;color:var(--mute);padding:26px 0}
+  `;
+  document.head.appendChild(st);
+}
+
+const AI = {
+  all: "M3 11l16-7v16L3 13zM7 14l1 6h3l-1-5",
+  users: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M2 20c0-6 12-6 12 0M14 15c4-1 8 1 8 5",
+  rules: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
+  maint: "M14 6a4 4 0 0 0-5 5l-6 6 3 3 6-6a4 4 0 0 0 5-5l-3 3-2-2z",
+  log: "M7 3h10v18H7zM10 8h4M10 12h4M10 16h2"
+};
+const aIcon = k => `<span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="${AI[k]}"/></svg></span>`;
+const aInit = n => esc(n.trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase());
+const aMini = (l, v, cls = "") => `<div><small>${l}</small><b class="${cls}">${v}</b></div>`;
 
 async function admTools() {
   page("Admin tools", `<small>Loading...</small>`);
   const [d, m] = await Promise.all([admGet("dashboard"), admGet("get_maintenance")]);
   if (!d || !m) return;
-  const b = (k, t) => `<button type="button" class="btn alt" style="margin-top:10px" data-adm="${k}">${t}</button>`;
+  const tile = (k, t, sub, cls = "") => `<button type="button" class="at-tile ${cls}" data-adm="${k}">${aIcon(k)}<span>${t}</span><small>${sub}</small></button>`;
   const p = page("Admin tools", `
-    <div class="list">
-      ${admRow("Users", d.users)}
-      ${admRow("Money in all wallets", le(d.wallets))}
-      ${admRow("Loans owed to you", le(d.owed))}
-      ${admRow("Late loans", d.late)}
-      ${admRow("Deposits today", le(d.deposits))}
-      ${admRow("Withdrawals today", le(d.withdrawals))}
+    <div class="balance adm">
+      <small>Money in all wallets</small>
+      <div class="amt">${le(d.wallets)}</div>
+      <div class="minis">
+        ${aMini("Users", d.users)}
+        ${aMini("Loans owed", le(d.owed))}
+        ${aMini("Late loans", d.late, d.late ? "at-late" : "")}
+      </div>
+      <div class="minis" style="grid-template-columns:1fr 1fr">
+        ${aMini("Deposits today", le(d.deposits))}
+        ${aMini("Withdrawals today", le(d.withdrawals))}
+      </div>
+      <span class="at-pill ${m.on ? "off" : ""}"><i></i>${m.on ? "Maintenance is ON" : "App is live"}</span>
     </div>
-    ${b("all", "Message everyone")}
-    ${b("users", "Users: message, balance, loans")}
-    ${b("rules", "Loan rules")}
-    ${b("maint", m.on ? "Maintenance is ON. Turn off" : "Maintenance is off. Turn on")}
-    ${b("log", "Activity log")}
+    <div class="at-tiles">
+      ${tile("all", "Message everyone", "Announcement to all users")}
+      ${tile("users", "Users", "Search, balance, loans")}
+      ${tile("rules", "Loan rules", "Fee, days, limits")}
+      ${tile("maint", m.on ? "Turn maintenance off" : "Maintenance", m.on ? "Let people move money" : "Pause money moving", m.on ? "warn" : "")}
+      ${tile("log", "Activity log", "Who changed what")}
+    </div>
   `);
   p.onclick = e => {
     if (e.target.closest("[data-back]")) return adminPage();
@@ -881,9 +929,10 @@ async function admUsers() {
   if (!r) return;
   const rows = list => list.map(u => `
     <button type="button" class="row" data-u="${u.id}">
-      <span class="grow"><b>${esc(u.name)}</b><small>${esc(u.phone)}${u.frozen ? " · Frozen" : ""}</small></span>
-      <span class="end"><span class="money">${le(u.balance)}</span></span>
-    </button>`).join("") || "<small>No user matches.</small>";
+      <span class="avatar">${aInit(u.name)}</span>
+      <span class="grow"><b>${esc(u.name)}</b><small>${esc(u.phone)}</small></span>
+      <span class="end"><span class="money">${le(u.balance)}</span>${u.frozen ? `<small class="tag">Frozen</small>` : ""}</span>
+    </button>`).join("") || `<div class="at-empty">No user matches.</div>`;
   const p = page("Users", `
     <input id="asearch" type="search" placeholder="Search by name or number" aria-label="Search users" autocomplete="off">
     <div class="list" id="alist">${rows(r.people)}</div>`);
@@ -909,24 +958,32 @@ async function admUser(id) {
   const u = await admGet("user", { id });
   if (!u) return;
   const p = page("User", `
-    <div class="card">
+    <div class="card at-hero">
+      <span class="avatar">${aInit(u.name)}</span>
       <b>${esc(u.name)}</b>
       <div class="amt">${le(u.balance)}</div>
-      <small>${esc(u.phone)} · Joined ${dayOf(u.joined)} · ID: ${esc(u.kyc)}${u.frozen ? " · Frozen" : ""}</small>
-      <button type="button" class="btn" data-msg>Send message</button>
-      <button type="button" class="btn alt" data-bal>Fix balance</button>
+      <small>${esc(u.phone)}${u.frozen ? ` · <span class="tag">Frozen</span>` : ""}</small>
+      <small>Joined ${dayOf(u.joined)} · ID check: ${esc(u.kyc)}</small>
+      <div class="at-btns">
+        <button type="button" class="btn" data-msg>Message</button>
+        <button type="button" class="btn alt" data-bal>Fix balance</button>
+      </div>
     </div>
-    <h3>Loans</h3>
-    ${u.loans.map(l => `
-      <div class="card">
-        <b>${le(l.amount)} · ${LOAN_LABEL[l.status] || esc(l.status)}</b>
+    <div class="at-h">Loans</div>
+    ${u.loans.map(l => {
+      const late = l.status === "approved" && new Date(l.due) < new Date();
+      return `<div class="at-loan">
+        <div class="top"><b>${le(l.amount)}</b><span class="at-badge ${late ? "hot" : ""}">${late ? "Late" : LOAN_LABEL[l.status] || esc(l.status)}</span></div>
         <small>${esc(l.purpose)} · ${when(l.at)}</small>
-        ${l.status === "approved" ? `<button type="button" class="btn alt" data-rev="${l.id}" data-amt="${l.amount}">Reverse loan</button>` : ""}
-      </div>`).join("") || "<small>No loans.</small>"}
-    <h3>History</h3>
+        ${l.status === "approved" ? `<small>Owes ${le(l.total)} by ${dayOf(l.due)}</small>
+          <button type="button" class="btn alt" style="margin-top:8px" data-rev="${l.id}" data-amt="${l.amount}">Reverse loan</button>` : ""}
+      </div>`;
+    }).join("") || `<div class="at-empty">No loans.</div>`}
+    <div class="at-h">History</div>
     ${u.history.length ? `<div class="list">${u.history.map(t => `
       <div class="row"><span class="grow"><b>${esc(t.title)}</b><small>${when(t.at)}</small></span>
-      <span class="end">${t.kind === "in" ? "+" : "-"}${le(t.amount)}</span></div>`).join("")}</div>` : "<small>Nothing yet.</small>"}
+      <span class="end"><span class="money" style="color:var(${t.kind === "in" ? "--green" : "--red"})">${t.kind === "in" ? "+" : "-"}${le(t.amount)}</span></span></div>`).join("")}</div>`
+      : `<div class="at-empty">Nothing yet.</div>`}
   `);
   p.onclick = e => {
     if (e.target.closest("[data-back]")) return admUsers();
@@ -988,8 +1045,8 @@ async function admLog() {
   const r = await admGet("log");
   if (!r) return;
   const p = page("Activity log", r.log.length
-    ? `<div class="list">${r.log.map(x => `<div class="row"><span class="grow"><span>${esc(x.msg)}</span><small>${when(x.at)}</small></span></div>`).join("")}</div>`
-    : "<small>Nothing yet. New admin actions will show here.</small>");
+    ? `<div class="list">${r.log.map(x => `<div class="at-log"><i class="${/^Message/.test(x.msg) ? "m" : /^(Balance|Maintenance)/.test(x.msg) ? "r" : ""}"></i><span>${esc(x.msg)}<small>${when(x.at)}</small></span></div>`).join("")}</div>`
+    : `<div class="at-empty">Nothing yet. New admin actions will show here.</div>`);
   p.onclick = e => { if (e.target.closest("[data-back]")) admTools(); };
 }
 

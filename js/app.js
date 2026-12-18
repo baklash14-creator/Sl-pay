@@ -8,7 +8,7 @@ const providerOf=t=>["air","data","bill"].includes(t.kind)?Object.keys(LOGOS).fi
 const T={data:{title:"Buy data",to:"Phone number",ph:"076000000",fee:0,opts:["Orange","Africell","Qcell"]},
  send:{title:"Send money",to:"Receiver's phone number",ph:"076000000",fee:.01},
  air:{title:"Buy airtime",to:"Phone number",ph:"076000000",fee:0,opts:["Orange","Africell","Qcell"]},
- bill:{title:"Pay bill",to:"Meter or account number",ph:"04123456789",fee:0,opts:["EDSA","Water","DSTV","GovPay","Ticket"]},
+ bill:{title:"Pay bill",to:"Meter or account number",ph:"04123456789",fee:0,opts:["Water","DSTV","GovPay"]},
  shop:{title:"Pay merchant",to:"Merchant code (6 digits)",ph:"654321",fee:0},
  };
 
@@ -461,7 +461,8 @@ const saved=()=>me.goals.reduce((a,g)=>a+g.saved,0);
 const avatar=()=>me.photo?`<img class="avatar" src="${me.photo}" alt="">`:`<span class="avatar">${esc(me.name.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase())}</span>`;
 const header=()=>{const unread=me.notes.filter(n=>!n.read).length;return `<div class="top"><button data-tab="4" aria-label="Settings">${avatar()}</button><div style="flex:1;min-width:0"><b class="brandline">${EMBLEM}SL Pay</b></div>
  <button class="back bell" data-help aria-label="Help">${icon(I.help)}</button><button class="back bell ${unread?"ringing":""}" data-notes aria-label="Notifications, ${unread} new">${icon(I.bell)}${unread?`<b>${unread}</b>`:""}</button></div>`};
-const tile=([k,label,data],cls="svct")=>`<button class="${cls}" ${data}><span class="bub ${LOGOS[label]?"logoic":""}">${LOGOS[label]?`<img src="${LOGOS[label]}" alt="">`:icon(I[k])}</span><span>${label}</span></button>`;
+const tileSoon=d=>/data-go="(air|data)"|data-bill="(EDSA|Ticket)"/.test(d);
+const tile=([k,label,data],cls="svct")=>`<button class="${cls}${tileSoon(data)?" soon":""}" ${data}><span class="bub ${LOGOS[label]?"logoic":""}">${LOGOS[label]?`<img src="${LOGOS[label]}" alt="">`:icon(I[k])}</span><span>${label}</span>${tileSoon(data)?"<em class=\"soonlbl\">Soon</em>":""}</button>`;
 const QUICK=[["air","Airtime",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["group","Osusu",'data-osusu'],["ticket","Ticketing",'data-bill="Ticket"'],["school","Education",'data-schoolpay'],["tv","DSTV",'data-bill="DSTV"'],["grid","See all",'data-tab="1"']];
 function homeView(){
  const t=totals();
@@ -693,7 +694,10 @@ window.slpBack=()=>{
 
 /* ---------- payments ---------- */
 const sendTabs=on=>`<div class="pills"><button type="button" class="pill ${on==="slpay"?"on":""}" data-tab="slpay">SL Pay account</button><button type="button" class="pill ${on==="momo"?"on":""}" data-tab="momo">Mobile money</button></div>`;
-function pay(kind,prefill="",choice,fixed=0,viaQr=false){   // fixed: amount in cents asked for by a scanned QR code, locked
+/* services not open yet: kind "air" and "data", and the EDSA and Ticket bills */
+const soonOf=(kind,choice)=>kind==="air"||kind==="data"||(kind==="bill"&&["EDSA","Ticket"].includes(choice));
+function pay(kind,prefill="",choice,fixed=0,viaQr=false){
+ if(soonOf(kind,choice))return toast("Coming soon");   // fixed: amount in cents asked for by a scanned QR code, locked
  const c=T[kind];let opt=choice||c.opts?.[0]||"";
  const p=page(c.title,`<form class="col" novalidate>
   ${viaQr?`<div class="notice"><b>Scanned from a QR code.</b> Check that the name below is the person you mean to pay.${fixed?" The code asks for "+le(fixed)+".":""}${fixed>=100000?" That is a large amount, so double-check it.":""}</div>`:""}
