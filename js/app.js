@@ -461,7 +461,7 @@ const saved=()=>me.goals.reduce((a,g)=>a+g.saved,0);
 const avatar=()=>me.photo?`<img class="avatar" src="${me.photo}" alt="">`:`<span class="avatar">${esc(me.name.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase())}</span>`;
 const header=()=>{const unread=me.notes.filter(n=>!n.read).length;return `<div class="top"><button data-tab="4" aria-label="Settings">${avatar()}</button><div style="flex:1;min-width:0"><b class="brandline">${EMBLEM}SL Pay</b></div>
  <button class="back bell" data-help aria-label="Help">${icon(I.help)}</button><button class="back bell ${unread?"ringing":""}" data-notes aria-label="Notifications, ${unread} new">${icon(I.bell)}${unread?`<b>${unread}</b>`:""}</button></div>`};
-const tileSoon=d=>/data-go="(air|data)"|data-bill="(EDSA|Ticket)"/.test(d);
+const tileSoon=d=>/data-go="(air|data)"|data-bill=/.test(d);
 const tile=([k,label,data],cls="svct")=>`<button class="${cls}${tileSoon(data)?" soon":""}" ${data}><span class="bub ${LOGOS[label]?"logoic":""}">${LOGOS[label]?`<img src="${LOGOS[label]}" alt="">`:icon(I[k])}</span><span>${label}</span>${tileSoon(data)?"<em class=\"soonlbl\">Soon</em>":""}</button>`;
 const QUICK=[["air","Airtime",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["group","Osusu",'data-osusu'],["ticket","Ticketing",'data-bill="Ticket"'],["school","Education",'data-schoolpay'],["tv","DSTV",'data-bill="DSTV"'],["grid","See all",'data-tab="1"']];
 function homeView(){
@@ -694,8 +694,8 @@ window.slpBack=()=>{
 
 /* ---------- payments ---------- */
 const sendTabs=on=>`<div class="pills"><button type="button" class="pill ${on==="slpay"?"on":""}" data-tab="slpay">SL Pay account</button><button type="button" class="pill ${on==="momo"?"on":""}" data-tab="momo">Mobile money</button></div>`;
-/* services not open yet: kind "air" and "data", and the EDSA and Ticket bills */
-const soonOf=(kind,choice)=>kind==="air"||kind==="data"||(kind==="bill"&&["EDSA","Ticket"].includes(choice));
+/* services not open yet: airtime, data and every bill (EDSA, Water, DSTV, GovPay, Ticket) */
+const soonOf=(kind,choice)=>kind==="air"||kind==="data"||kind==="bill";
 function pay(kind,prefill="",choice,fixed=0,viaQr=false){
  if(soonOf(kind,choice))return toast("Coming soon");   // fixed: amount in cents asked for by a scanned QR code, locked
  const c=T[kind];let opt=choice||c.opts?.[0]||"";
