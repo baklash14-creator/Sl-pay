@@ -288,6 +288,7 @@ async function adminPage(args){
  const p=page("Admin dashboard",`<div class="balance adm"><small>Money in wallets</small><div class="amt">${le(a.wallets)}</div>
   <div class="minis">${mini("Users",a.users)}${mini("Transactions",a.transactions)}${mini("In savings",le(a.savings))}</div></div>
  <div class="two">${todo("cash","Loan requests","data-adminloans","nloan")}${todo("shield","ID checks","data-adminkyc","nkyc")}</div>
+ <div class="two">${todo("ticket","Events and tickets","data-admintickets","ntkt")}</div>
  <div class="card"><div class="top"><b style="flex:1">Last 7 days</b><small>${week} transaction${week===1?"":"s"}</small></div><div class="chart">${a.days.map(d=>`<div><small>${d.n}</small><i style="height:${d.n/top*70}%"></i><small>${new Date(d.d).toLocaleDateString("en-GB",{weekday:"short"})}</small></div>`).join("")}</div></div>
  <div class="two">${todo("cash","Giveaway: NLe 1 to every user","data-admingift","ngift")}</div>
  <h3>Users</h3><input id="usearch" type="search" placeholder="Search by name or number" aria-label="Search users" autocomplete="off">
@@ -298,6 +299,7 @@ async function adminPage(args){
  p.onclick=e=>{if(e.target.closest("[data-back]"))return back();
   if(e.target.closest("[data-adminloans]"))return adminLoansPage();
   if(e.target.closest("[data-adminkyc]"))return adminKycPage();
+  if(e.target.closest("[data-admintickets]"))return adminTicketsPage();
   if(e.target.closest("[data-admingift]"))return giveawaySheet();
   const row=e.target.closest("[data-user]");if(!row)return;
   const u=a.people.find(u=>u.phone===row.dataset.user);
@@ -309,6 +311,7 @@ async function adminPage(args){
  };
  loanRpc("slp_giveaway").then(x=>{const el=$("#ngift");if(el)el.textContent=x.error?"Tap to open":x.paid?"Paid to "+x.users+" users":"Not paid yet"});
  /* how many are waiting, filled in once the page is up */
+ tkRpc("slp_ticket_admin_list").then(x=>{const el=$("#ntkt");if(el)el.textContent=x.events?x.events.filter(v=>v.active).length+" on sale":"Tap to open"});
  [["slp_loan_admin_list","nloan"],["slp_kyc_admin_list","nkyc"]].forEach(async([fn,id])=>{
   const x=await loanRpc(fn),el=$("#"+id);if(!el)return;
   const n=x.pending?.length;el.textContent=n===undefined?"Tap to open":n?n+" waiting":"Nothing waiting";el.classList.toggle("hot",n>0);
@@ -463,7 +466,7 @@ const header=()=>{const unread=me.notes.filter(n=>!n.read).length;return `<div c
  <button class="back bell" data-help aria-label="Help">${icon(I.help)}</button><button class="back bell ${unread?"ringing":""}" data-notes aria-label="Notifications, ${unread} new">${icon(I.bell)}${unread?`<b>${unread}</b>`:""}</button></div>`};
 const tileSoon=d=>/data-go="(air|data)"|data-bill=/.test(d);
 const tile=([k,label,data],cls="svct")=>`<button class="${cls}${tileSoon(data)?" soon":""}" ${data}><span class="bub ${LOGOS[label]?"logoic":""}">${LOGOS[label]?`<img src="${LOGOS[label]}" alt="">`:icon(I[k])}</span><span>${label}</span>${tileSoon(data)?"<em class=\"soonlbl\">Soon</em>":""}</button>`;
-const QUICK=[["air","Airtime",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["group","Osusu",'data-osusu'],["ticket","Ticketing",'data-bill="Ticket"'],["school","Education",'data-schoolpay'],["tv","DSTV",'data-bill="DSTV"'],["grid","See all",'data-tab="1"']];
+const QUICK=[["air","Airtime",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["group","Osusu",'data-osusu'],["ticket","Ticketing",'data-tickets'],["school","Education",'data-schoolpay'],["tv","DSTV",'data-bill="DSTV"'],["grid","See all",'data-tab="1"']];
 function homeView(){
  const t=totals();
  return `${header()}
@@ -492,7 +495,7 @@ function servicesView(){
  <div class="two">${big(["cash","Cash with an agent",'data-agentcash'])}${big(["wallet","Loans",'data-loans'])}${big(["swap","Currency converter",'data-fx'])}</div>
  <div class="two">${big(["send","Pay merchant",'data-go="shop"'])}${big(["cash","Withdraw",'data-go="cash"'])}${big(["add","Add money",'data-go="add"'])}</div>
  <h3>Bill payments</h3>
- <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-schoolpay'],["ticket","Tickets",'data-bill="Ticket"']].map(x=>tile(x)).join("")}</div>`;
+ <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-schoolpay'],["ticket","Tickets",'data-tickets']].map(x=>tile(x)).join("")}</div>`;
 }
 function analyticsView(){
  const by={};me.tx.forEach(t=>{if(!isIn(t))by[t.kind]=(by[t.kind]||0)+t.amt+t.fee});
@@ -823,6 +826,8 @@ function readCode(raw){
  const v=String(raw||"").trim();
  const m=QR_FORMAT.exec(v);
  if(m)return{type:"person",phone:m[1],amt:m[2]?+m[2]:0};
+ const tk=/^SLPAY-TKT:([0-9A-F]{16})$/i.exec(v);
+ if(tk)return{type:"ticket",code:tk[1].toUpperCase()};
  if(/^[a-z][a-z0-9+.-]*:\/\//i.test(v)){
   let u;try{u=new URL(v)}catch(e){return{type:"bad"}}
   const f=/^#pay=([A-Za-z0-9]{8})$/.exec(u.hash),trusted=TRUSTED_HOSTS.includes(u.hostname);
@@ -954,6 +959,7 @@ function scanned(v){
   stopScan();pay("send",c.phone,undefined,c.amt,true);return{ok:true};
  }
  if(c.type==="fee"){stopScan();schoolPayPage(c.code);return{ok:true}}
+ if(c.type==="ticket"){stopScan();ticketCheckPage(c.code);return{ok:true}}
  if(c.type==="link")return{ok:false,warn:true,msg:c.lookalike
   ?`Warning: this code pretends to be SL Pay (${c.host}) but it is NOT. Do not open it or type any details.`
   :`Warning: this code is a web link to ${c.host}. SL Pay never asks you to pay through a link in a code. Do not open it unless you trust whoever showed it to you.`};
@@ -1449,6 +1455,7 @@ $("#app").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;const d=b.dataset;
  if(d.go)d.go==="add"?depositPage():d.go==="cash"?withdrawPage():pay(d.go);
  if(d.bill)pay("bill","",d.bill);
+ if("tickets"in d)ticketsPage();
  if(d.tab){tab=+d.tab;render();refresh()}
  if("qr"in d)qrPage();
  if("scan"in d)scanPage();
@@ -1474,6 +1481,7 @@ $("#app").addEventListener("click",e=>{
  if("adminloans"in d)adminLoansPage();
  if("kyc"in d)kycPage();
  if("adminkyc"in d)adminKycPage();
+ if("admintickets"in d)adminTicketsPage();
  if("school"in d)schoolPage();
  if("schoolpay"in d)schoolPayPage();
  if(d.legal)legalPage(d.legal);
