@@ -48,7 +48,8 @@ async function ticketsPage() {
       <b>${esc(e.name)}</b>
       <span>${esc(e.place)}</span>
       <small>${tkWhen(e.at)} · by ${esc(e.by)}</small>
-      <div class="amt">${le(e.price)}</div>
+      <div class="amt">${e.types && e.types.length > 1 ? "From " + le(Math.min(...e.types.map(t => t.price))) : le(e.price)}</div>
+      ${e.types && e.types.length > 1 ? `<small>${e.types.map(t => esc(t.name) + " " + le(t.price)).join(" · ")}</small>` : ""}
       <small>${e.left <= 0 ? "Sold out" : e.left <= 10 ? "Only " + e.left + " left" : e.left + " tickets left"}</small>
       ${e.mine ? `<small>This is your event.</small>`
         : e.left > 0 ? `<button type="button" class="btn" data-tkbuy="${e.id}">Buy ticket</button>` : ""}
@@ -57,7 +58,7 @@ async function ticketsPage() {
   const label = t => t.cancelled || t.status === "refunded" ? "Cancelled" : t.status === "used" ? "Used" : "Valid";
   const tickets = m.tickets.length ? `<div class="list">${m.tickets.map(t => `
     <button type="button" class="row" data-tkshow="${t.id}">
-      <span class="grow"><b>${esc(t.event)}</b><small>${esc(t.place)} · ${tkWhen(t.at)}</small></span>
+      <span class="grow"><b>${esc(t.event)}</b><small>${t.type && t.type !== "Regular" ? esc(t.type) + " · " : ""}${esc(t.place)} · ${tkWhen(t.at)}</small></span>
       <span class="end"><span class="${label(t) === "Valid" ? "ok" : ""}">${label(t)}</span></span>
     </button>`).join("")}</div>` : `<small>You have no tickets yet.</small>`;
 
@@ -73,34 +74,63 @@ async function ticketsPage() {
 }
 
 function tkBuySheet(ev) {
-  let qty = 1;
-  const max = Math.min(5, ev.left);
-  const total = q => ev.price * q + tkFee(ev.price * q);
+  let qty = 1, promo = null;
+  const types = (ev.types && ev.types.length ? ev.types : [{ id: null, name: "Ticket", price: ev.price, left: ev.left }]);
+  let ty = types.find(t => t.left > 0) || types[0];
+  const unit = () => ty.price - (promo ? Math.round(ty.price * promo.percent / 100) : 0);
+  const fee = q => tkFee(unit()) * q;
+  const total = q => unit() * q + fee(q);
+  const max = () => Math.max(1, Math.min(5, ty.left));
+  const pills = () => Array.from({ length: max() }, (_, i) => `<button type="button" class="pill ${i + 1 === qty ? "on" : ""}" data-q="${i + 1}">${i + 1}</button>`).join("");
+  const typePills = () => types.length > 1 ? `<small>Ticket type</small><div class="pills" role="group" aria-label="Ticket type">${types.map(t =>
+    `<button type="button" class="pill ${t === ty ? "on" : ""}" data-ty="${t.id}" ${t.left <= 0 ? "disabled" : ""}>${esc(t.name)} ${le(t.price)}${t.left <= 0 ? " (sold out)" : ""}</button>`).join("")}</div>` : "";
   sheet(`
     <h2>${esc(ev.name)}</h2>
     <small>${esc(ev.place)} · ${tkWhen(ev.at)}</small>
-    <div class="pills" role="group" aria-label="How many tickets">
-      ${Array.from({ length: max }, (_, i) => `<button type="button" class="pill ${i === 0 ? "on" : ""}" data-q="${i + 1}">${i + 1}</button>`).join("")}
-    </div>
-    <div class="card"><small>Total to pay</small><div class="amt" id="tktotal">${le(total(1))}</div><small id="tkfee">Includes a ${le(tkFee(ev.price))} service fee (1%)</small></div>
+    <div id="tktypes">${typePills()}</div>
+    <small>How many tickets</small>
+    <div class="pills" id="tkqty" role="group" aria-label="How many tickets">${pills()}</div>
+    <form class="col" id="tkpf" novalidate>
+      ${field("tkpromo", "Promo code (if you have one)", 'maxlength="12" autocapitalize="characters" autocomplete="off"')}
+      <button class="btn alt" type="submit">Apply code</button>
+    </form>
+    <small id="tkpmsg"></small>
+    <div class="card"><small>Total to pay</small><div class="amt" id="tktotal"></div><small id="tkfee"></small></div>
     <small>Available: ${le(me.bal)}</small>
     ${ERR}
     <button type="button" class="btn" id="tkgo">Continue</button>
     <button type="button" class="btn alt" style="margin-top:10px" id="close">Cancel</button>`);
+  const paint = () => {
+    if (qty > max()) qty = max();
+    $("#tkqty").innerHTML = pills();
+    if ($("#tktypes")) $("#tktypes").innerHTML = typePills();
+    $("#tktotal").textContent = le(total(qty));
+    $("#tkfee").textContent = "Includes a " + le(fee(qty)) + " service fee (1%)" + (promo ? ". You save " + le((ty.price - unit()) * qty) + "." : "");
+  };
+  paint();
   $("#close").onclick = closeSheet;
+  $("#tkpf").onsubmit = async e => {
+    e.preventDefault();
+    const c = $("#tkpromo").value.trim().toUpperCase();
+    if (!c) { promo = null; $("#tkpmsg").textContent = ""; return paint() }
+    const r = await tkRpc("slp_promo_check", { p_event: ev.id, p_code: c });
+    if (tkDead(r)) return;
+    if (r.error) { promo = null; $("#tkpmsg").textContent = r.error; paint(); return }
+    promo = { code: c, percent: r.percent };
+    $("#tkpmsg").textContent = r.percent + "% off applied";
+    paint();
+  };
   $("#sheet").onclick = e => {
     const q = e.target.closest("[data-q]");
-    if (!q) return;
-    qty = +q.dataset.q;
-    $("#sheet").querySelectorAll("[data-q]").forEach(x => x.classList.toggle("on", x === q));
-    $("#tktotal").textContent = le(total(qty));
-    $("#tkfee").textContent = "Includes a " + le(tkFee(ev.price * qty)) + " service fee (1%)";
+    if (q) { qty = +q.dataset.q; return paint() }
+    const t = e.target.closest("[data-ty]");
+    if (t) { const n = types.find(x => String(x.id) === t.dataset.ty); if (n && n.left > 0) { ty = n; paint() } }
   };
   $("#tkgo").onclick = () => {
     const t = total(qty);
     if (t > me.bal) return tkErr("#sheet", "Not enough balance. You need " + le(t) + ".");
     askPay("Enter your PIN", "Buy " + qty + " ticket" + (qty > 1 ? "s" : "") + " for " + le(t), async pin => {
-      const r = await tkRpc("slp_ticket_buy", { p_event: ev.id, p_qty: qty, p_pin: pin });
+      const r = await tkRpc("slp_ticket_buy", { p_event: ev.id, p_qty: qty, p_pin: pin, p_type: ty.id, p_promo: promo ? promo.code : null });
       if (tkDead(r)) return r.error;
       if (r.error) return r.error;
       closePin();
@@ -117,7 +147,7 @@ function tkShowSheet(t) {
   const dead = t.cancelled || t.status === "refunded", used = t.status === "used", ok = !dead && !used;
   sheet(`
     <h2>${esc(t.event)}</h2>
-    <small>${esc(t.place)} · ${tkWhen(t.at)}</small>
+    <small>${t.type ? esc(t.type) + " · " : ""}${esc(t.place)} · ${tkWhen(t.at)}</small>
     <div class="qr" style="width:220px;margin:14px auto;${ok ? "" : "opacity:.25"}">${qrSvg("SLPAY-TKT:" + t.code)}</div>
     <div class="amt" style="text-align:center;font-size:20px;letter-spacing:.06em">${dead ? "CANCELLED" : used ? "USED" : tkCode(t.code)}</div>
     <small>${dead ? "This event was cancelled and your money was returned." : used ? "This ticket was already used." : "Show this at the gate. Do not share a photo of it: the first person to scan it gets in."}</small>
@@ -142,8 +172,9 @@ async function adminTicketsPage(backTo) {
     <div class="card">
       <b>${esc(e.name)}</b>
       <span>${esc(e.place)} · ${tkWhen(e.at)}</span>
-      <small>${le(e.price)} each · sold ${e.sold} of ${e.cap} · checked in ${e.used}</small>
+      <small>Sold ${e.sold} of ${e.cap} · checked in ${e.used}</small>
       <small>Earned ${le(e.revenue)}${e.status === "cancelled" ? " · CANCELLED" : ""}</small>
+      <button type="button" class="btn alt" data-tksales="${e.id}" style="margin-top:8px">Sales, codes and guests</button>
       ${e.status === "open" ? `<button type="button" class="btn alt" data-tkcancel="${e.id}" data-n="${esc(e.name)}" data-sold="${e.sold - 0}">Cancel and refund buyers</button>` : ""}
     </div>`).join("") : `<small>No events yet.</small>`;
 
@@ -156,6 +187,8 @@ async function adminTicketsPage(backTo) {
     <h3>Your events</h3>${list}`, goBack, async e => {
     if (e.target.closest("[data-tknew]")) return tkNewSheet(goBack);
     if (e.target.closest("[data-tkgate]")) return tkGateSheet(goBack);
+    const sl = e.target.closest("[data-tksales]");
+    if (sl) return tkSalesPage(sl.dataset.tksales, goBack);
     const c = e.target.closest("[data-tkcancel]");
     if (c) return tkCancelSheet(c.dataset.tkcancel, c.dataset.n, goBack);
   });
@@ -199,22 +232,43 @@ function tkNewSheet(goBack) {
       ${field("evname", "Event name", 'maxlength="60" placeholder="e.g. Freetown Music Night"')}
       ${field("evvenue", "Where", 'maxlength="60" placeholder="e.g. National Stadium"')}
       ${field("evwhen", "Starts", 'type="datetime-local"')}
-      ${field("evprice", "Price of one ticket (NLe)", 'inputmode="decimal" placeholder="e.g. 50"')}
-      ${field("evseats", "Number of tickets", 'inputmode="numeric" placeholder="e.g. 200"')}
+      <small>Ticket types (add up to 5, for example Regular, VIP, Early-bird)</small>
+      <div id="tktl"></div>
+      <button type="button" class="btn alt" id="tkaddt">Add another type</button>
       ${ERR}
-      <button class="btn">Put on sale</button>
+      <button type="submit" class="btn">Put on sale</button>
     </form>
     <button type="button" class="btn alt" style="margin-top:10px" id="close">Cancel</button>`);
   $("#close").onclick = closeSheet;
+  const addType = (n, p, c) => {
+    const d = document.createElement("div");
+    d.className = "card tkrow";
+    d.innerHTML = `<input class="tn" maxlength="20" placeholder="Name e.g. VIP" aria-label="Type name" value="${n}">
+      <input class="tp" inputmode="decimal" placeholder="Price (NLe)" aria-label="Price in NLe" value="${p}">
+      <input class="tc" inputmode="numeric" placeholder="How many tickets" aria-label="Number of tickets" value="${c}">
+      <button type="button" class="btn alt tkdel">Remove</button>`;
+    $("#tktl").appendChild(d);
+  };
+  addType("Regular", "", "");
+  const sync = () => {
+    const rows = $("#tktl").querySelectorAll(".tkrow");
+    $("#tkaddt").style.display = rows.length >= 5 ? "none" : "";
+    rows.forEach(r => r.querySelector(".tkdel").style.display = rows.length <= 1 ? "none" : "");
+  };
+  sync();
+  $("#tkaddt").onclick = () => { addType("", "", ""); sync() };
+  $("#tktl").onclick = e => { const d = e.target.closest(".tkdel"); if (d) { d.closest(".tkrow").remove(); sync() } };
   $("#sheet form").onsubmit = async ev => {
     ev.preventDefault();
-    const btn = ev.target.querySelector(".btn");
+    const btn = ev.target.querySelector("button.btn:not(.alt)") || ev.target.querySelector(".btn");
     if (btn.disabled) return;
-    const when = new Date($("#evwhen").value), price = cents($("#evprice").value), seats = parseInt($("#evseats").value, 10);
+    const when = new Date($("#evwhen").value);
+    const types = [...$("#tktl").querySelectorAll(".tkrow")].map(r => ({
+      name: r.querySelector(".tn").value.trim(), price: cents(r.querySelector(".tp").value), cap: parseInt(r.querySelector(".tc").value, 10) || 0 }));
     if (!$("#evwhen").value || Number.isNaN(when.getTime())) return tkErr("#sheet", "Choose the start date and time.");
     btn.disabled = true;
     const x = await tkRpc("slp_event_create", {
-      p_name: $("#evname").value, p_place: $("#evvenue").value, p_starts: when.toISOString(), p_price: price, p_cap: Number.isFinite(seats) ? seats : 0
+      p_name: $("#evname").value, p_place: $("#evvenue").value, p_starts: when.toISOString(), p_types: types
     });
     if (tkDead(x)) return;
     if (x.error) { btn.disabled = false; return tkErr("#sheet", x.error) }
@@ -270,4 +324,68 @@ async function ticketCheckPage(code, goBack) {
     if (e.target.closest("[data-tknext]")) return scanPage();
     if (e.target.closest("[data-tkdone]")) return adminTicketsPage(goBack);
   });
+}
+
+
+/* ==========================================================
+   ORGANISERS: sales screen for one event
+   ========================================================== */
+
+async function tkSalesPage(id, goBack) {
+  page("Sales", `<small>Loading…</small>`);
+  const r = await tkRpc("slp_event_stats", { p_event: id });
+  if (!me) return;
+  if (tkDead(r)) return;
+  const back2 = () => adminTicketsPage(goBack);
+  if (r.error) return tkShell("Sales", `<div class="card"><small>${esc(r.error)}</small></div>`, back2);
+  const ev = r.event;
+  const types = r.types.map(t => `<div class="row"><span class="grow"><b>${esc(t.name)}</b><small>${le(t.price)} · sold ${t.sold} of ${t.cap} · came ${t.came}</small></span><span class="end">${le(t.revenue)}</span></div>`).join("");
+  const promos = r.promos.length ? r.promos.map(p => `<div class="row"><span class="grow"><b>${esc(p.code)}</b><small>${p.percent}% off · used ${p.used} of ${p.max}${p.active ? "" : " · OFF"}</small></span>
+    <span class="end"><button type="button" class="btn alt" data-tkpt="${p.id}" data-on="${p.active ? 1 : 0}">${p.active ? "Turn off" : "Turn on"}</button></span></div>`).join("") : `<small>No promo codes yet.</small>`;
+  const buyers = r.buyers.length ? r.buyers.map(b => `<div class="row"><span class="grow"><b>${esc(b.name)}</b><small>${b.n} ticket${b.n > 1 ? "s" : ""} · came ${b.came}</small></span><span class="end">${le(b.spent)}</span></div>`).join("") : `<small>No tickets sold yet.</small>`;
+  tkShell("Sales", `
+    <div class="card"><b>${esc(ev.name)}</b><small>${esc(ev.place)} · ${tkWhen(ev.at)}${ev.status === "cancelled" ? " · CANCELLED" : ""}</small></div>
+    <div class="card"><small>Money earned</small><div class="amt">${le(r.revenue)}</div>${r.discount ? `<small>Promo codes gave ${le(r.discount)} off</small>` : ""}</div>
+    <div class="card"><b>Tickets sold: ${r.sold}</b><small>Came in: ${r.came} · Not yet: ${r.waiting}${r.refunded ? " · Refunded: " + r.refunded : ""}</small></div>
+    <h3>Ticket types</h3>${types}
+    <h3>Promo codes</h3>${promos}
+    ${ev.status === "open" ? `<button type="button" class="btn" data-tkpnew>New promo code</button>` : ""}
+    <h3>Who bought</h3>${buyers}
+    <button type="button" class="btn alt" data-tkback style="margin-top:12px">Back</button>`, back2, async e => {
+    if (e.target.closest("[data-tkback]")) return back2();
+    if (e.target.closest("[data-tkpnew]")) return tkPromoSheet(id, goBack);
+    const t = e.target.closest("[data-tkpt]");
+    if (t) {
+      t.disabled = true;
+      const x = await tkRpc("slp_promo_toggle", { p_id: t.dataset.tkpt, p_active: t.dataset.on !== "1" });
+      if (tkDead(x)) return;
+      if (x.error) { t.disabled = false; return toast(x.error) }
+      tkSalesPage(id, goBack);
+    }
+  });
+}
+
+function tkPromoSheet(id, goBack) {
+  sheet(`
+    <h2>New promo code</h2>
+    <small>Example: code EARLY, 10% off, first 50 buyers.</small>
+    <form class="col" novalidate>
+      ${field("pcode", "Code (letters and numbers)", 'maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="e.g. EARLY10"')}
+      ${field("ppct", "Discount (%)", 'inputmode="numeric" placeholder="e.g. 10"')}
+      ${field("pmax", "How many tickets can use it", 'inputmode="numeric" placeholder="e.g. 50"')}
+      ${ERR}
+      <button type="submit" class="btn">Create code</button>
+    </form>
+    <button type="button" class="btn alt" style="margin-top:10px" id="close">Cancel</button>`);
+  $("#close").onclick = closeSheet;
+  $("#sheet form").onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector(".btn"); if (b.disabled) return; b.disabled = true;
+    const x = await tkRpc("slp_promo_create", { p_event: id, p_code: $("#pcode").value, p_percent: parseInt($("#ppct").value, 10) || 0, p_max: parseInt($("#pmax").value, 10) || 0 });
+    if (tkDead(x)) return;
+    if (x.error) { b.disabled = false; return tkErr("#sheet", x.error) }
+    closeSheet();
+    toast("Promo code created");
+    tkSalesPage(id, goBack);
+  };
 }

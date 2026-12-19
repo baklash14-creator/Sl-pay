@@ -3142,3 +3142,6 @@ a.btn {
 .svct.soon .bub{opacity:.45;filter:grayscale(1)}
 .svct.soon>span:not(.bub){opacity:.6}
 .soonlbl{position:absolute;top:2px;right:6px;font:700 9px var(--body);font-style:normal;text-transform:uppercase;letter-spacing:.04em;background:var(--soft);color:var(--green);border-radius:99px;padding:2px 7px}
+.tkrow{display:grid;gap:8px}
+.tkrow input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line,#d5ddd8);background:var(--bg,#fff);color:inherit;font:inherit}
+.pill[disabled]{opacity:.4}
