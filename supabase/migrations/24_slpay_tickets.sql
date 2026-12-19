@@ -1,157 +1,185 @@
--- Event tickets. An admin (the organiser) creates an event with a price and a number of seats.
--- A user buys 1 to 5 tickets with their wallet and PIN. The money goes to the organiser's wallet at once.
--- Each ticket has a secret 16 character code, shown as a QR code. At the gate the organiser scans it or types it,
--- and the ticket is marked used, so it works once. The screens are in tickets.js.
--- Written to be safe to re-run. Run it once in the Supabase SQL editor before the Tickets screens will work.
--- Not included yet: refunds. If an event is cancelled, close sales and refund buyers by hand.
-
-create table if not exists public.events (
+-- SL Pay event tickets (organiser/name/place design, 1% buyer fee, KYC for organisers).
+create table if not exists public.events(
   id uuid primary key default gen_random_uuid(),
-  owner uuid not null references public.profiles(id) on delete cascade,
-  title text not null check (char_length(title) between 3 and 60),
-  venue text not null check (char_length(venue) between 2 and 60),
-  starts_at timestamptz not null,
-  price bigint not null check (price between 100 and 5000000),
-  capacity integer not null check (capacity between 1 and 5000),
-  sold integer not null default 0 check (sold >= 0),
-  active boolean not null default true,
-  created_at timestamptz not null default now(),
-  check (sold <= capacity)
-);
-create index if not exists events_open_idx on public.events(starts_at) where active;
-create index if not exists events_owner_idx on public.events(owner, created_at desc);
-
-create table if not exists public.tickets (
+  organizer uuid not null references public.profiles(id),
+  name text not null, place text not null, starts_at timestamptz not null,
+  price bigint not null check (price between 100 and 500000),
+  capacity int not null check (capacity between 1 and 5000),
+  sold int not null default 0,
+  status text not null default 'open' check (status in ('open','cancelled')),
+  created_at timestamptz not null default now());
+create table if not exists public.tickets(
   id uuid primary key default gen_random_uuid(),
-  event_id uuid not null references public.events(id) on delete cascade,
-  user_id uuid not null references public.profiles(id) on delete cascade,
-  code text not null unique,
-  status text not null default 'valid' check (status in ('valid','used')),
-  created_at timestamptz not null default now(),
-  used_at timestamptz
-);
-create index if not exists tickets_user_idx on public.tickets(user_id, created_at desc);
+  event_id uuid not null references public.events(id),
+  user_id uuid not null references public.profiles(id),
+  code text not null unique, price bigint not null, fee bigint not null default 0,
+  status text not null default 'valid' check (status in ('valid','used','refunded')),
+  created_at timestamptz not null default now(), used_at timestamptz);
+create index if not exists events_open_idx on public.events(starts_at) where status='open';
+create index if not exists events_organizer_idx on public.events(organizer);
+create index if not exists tickets_user_idx on public.tickets(user_id);
 create index if not exists tickets_event_idx on public.tickets(event_id);
-
 alter table public.events enable row level security;
 alter table public.tickets enable row level security;
 revoke all on public.events, public.tickets from anon, authenticated;
 
-create or replace function private.event_json(e public.events) returns jsonb language sql stable set search_path='' as $$
-  select jsonb_build_object('id',e.id,'title',e.title,'venue',e.venue,'starts',e.starts_at,'price',e.price,
-    'capacity',e.capacity,'sold',e.sold,'left',e.capacity-e.sold,'active',e.active) $$;
-
--- the buyer's own tickets, and the events still on sale
-create or replace function public.slp_ticket_list() returns jsonb language plpgsql security definer set search_path='' as $$
-declare uid uuid := auth.uid();
+-- Old database version of tickets (organizer/name/place, 1% fee). Replaced on 2026-12-19.
+CREATE OR REPLACE FUNCTION public.slp_event_cancel(p_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare uid uuid := auth.uid(); ev public.events; org public.profiles; need bigint; n int;
 begin
-  if uid is null or not exists (select 1 from public.profiles where id=uid) then
-    return jsonb_build_object('error','Please sign in again.','signout',true); end if;
-  return jsonb_build_object(
-    'events', coalesce((select jsonb_agg(private.event_json(e) order by e.starts_at)
-      from public.events e where e.active and e.starts_at > now() and e.sold < e.capacity), '[]'::jsonb),
-    'tickets', coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'code',t.code,'status',t.status,'bought',t.created_at,'used',t.used_at,
-        'title',e.title,'venue',e.venue,'starts',e.starts_at) order by e.starts_at desc, t.created_at desc)
-      from (select * from public.tickets where user_id=uid order by created_at desc limit 50) t
-      join public.events e on e.id=t.event_id), '[]'::jsonb));
-end $$;
+  select * into ev from public.events where id=p_id and organizer=uid for update;
+  if not found then return jsonb_build_object('error','Event not found.'); end if;
+  if ev.status<>'open' then return jsonb_build_object('error','This event is already cancelled.'); end if;
+  select coalesce(sum(price),0), count(*) into need, n from public.tickets where event_id=ev.id and status='valid';
+  perform 1 from public.profiles where id in (select user_id from public.tickets where event_id=ev.id and status='valid' union select uid) order by id for update;
+  select * into org from public.profiles where id=uid;
+  if org.balance < need then return jsonb_build_object('error','To refund the buyers you need '||private.le(need)||' in your wallet. Add money first.'); end if;
+  update public.profiles set balance=balance-need where id=uid and need>0;
+  with r as (update public.tickets set status='refunded' where event_id=ev.id and status='valid' returning user_id, price, fee),
+    s as (select user_id, sum(price+fee) amt from r group by user_id),
+    u as (update public.profiles pr set balance=pr.balance+s.amt from s where pr.id=s.user_id returning pr.id as id, s.amt as amt),
+    tx as (insert into public.transactions(user_id,kind,title,amount) select id,'in','Ticket refund: '||ev.name,amt from u),
+    nt as (insert into public.notifications(user_id,msg) select id,'The event '||ev.name||' was cancelled. You got '||private.le(amt)||' back.' from u)
+  select 1;
+  if need > 0 then perform private.rec(uid,'bill','Refunded tickets: '||ev.name,need); end if;
+  update public.events set status='cancelled' where id=ev.id;
+  return jsonb_build_object('ok',true,'refunded',n);
+end $function$
+;
 
-create or replace function public.slp_ticket_buy(p_event uuid, p_qty integer, p_pin text) returns jsonb language plpgsql security definer set search_path='' as $$
-declare uid uuid := auth.uid(); me public.profiles; ev public.events; total bigint; err text; owned integer; codes text[];
+CREATE OR REPLACE FUNCTION public.slp_event_create(p_name text, p_place text, p_starts timestamp with time zone, p_price bigint, p_cap integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare uid uuid := auth.uid(); me public.profiles; e public.events;
 begin
-  if uid is null then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
-  if p_qty is null or p_qty < 1 or p_qty > 5 then return jsonb_build_object('error','You can buy 1 to 5 tickets at a time.'); end if;
-  select * into ev from public.events where id=p_event;
-  if not found or not ev.active then return jsonb_build_object('error','This event is not on sale.'); end if;
-  if ev.owner=uid then return jsonb_build_object('error','You are the organiser of this event.'); end if;
-  -- lock both wallets in a fixed order so two buyers cannot deadlock
-  perform 1 from public.profiles where id in (uid, ev.owner) order by id for update;
   select * into me from public.profiles where id=uid;
   if not found then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
   if me.frozen then return jsonb_build_object('error','Your account is frozen.'); end if;
-  select * into ev from public.events where id=p_event for update;
-  if not ev.active or ev.starts_at <= now() then return jsonb_build_object('error','This event is not on sale.'); end if;
-  if ev.capacity - ev.sold < p_qty then
-    return jsonb_build_object('error', case when ev.capacity-ev.sold<=0 then 'Sold out.' else 'Only '||(ev.capacity-ev.sold)||' ticket(s) left.' end); end if;
-  select count(*) into owned from public.tickets where event_id=ev.id and user_id=uid;
-  if owned + p_qty > 10 then return jsonb_build_object('error','You can hold at most 10 tickets for one event.'); end if;
-  total := ev.price * p_qty;
-  if me.balance < total then return jsonb_build_object('error','Not enough balance. You need '||private.le(total)||'.'); end if;
+  if not private.kyc_ok(uid) then return jsonb_build_object('error','Verify your ID in Settings before you create an event.'); end if;
+  if char_length(trim(coalesce(p_name,''))) not between 3 and 60 then return jsonb_build_object('error','Give the event a name (3 letters or more).'); end if;
+  if char_length(trim(coalesce(p_place,''))) not between 2 and 60 then return jsonb_build_object('error','Say where it is.'); end if;
+  if p_starts is null or p_starts < now()+interval '5 minutes' or p_starts > now()+interval '1 year' then return jsonb_build_object('error','Choose a date and time in the future, within one year.'); end if;
+  if p_price is null or p_price not between 100 and 500000 then return jsonb_build_object('error','The ticket price must be NLe 1 to NLe 5,000.'); end if;
+  if p_cap is null or p_cap not between 1 and 5000 then return jsonb_build_object('error','Tickets available: 1 to 5,000.'); end if;
+  if (select count(*) from public.events where organizer=uid and status='open' and starts_at > now()-interval '6 hours') >= 10 then return jsonb_build_object('error','You have 10 open events already.'); end if;
+  insert into public.events(organizer,name,place,starts_at,price,capacity) values (uid,trim(p_name),trim(p_place),p_starts,p_price,p_cap) returning * into e;
+  return jsonb_build_object('ok',true,'id',e.id);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.slp_event_list()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare uid uuid := auth.uid();
+begin
+  if not exists(select 1 from public.profiles where id=uid) then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
+  return jsonb_build_object('kyc', private.kyc_ok(uid), 'events', coalesce((
+    select jsonb_agg(jsonb_build_object('id',e.id,'name',e.name,'place',e.place,'at',e.starts_at,'price',e.price,'left',e.capacity-e.sold,'mine',e.organizer=uid,'by',split_part(p.name,' ',1)) order by e.starts_at)
+    from public.events e join public.profiles p on p.id=e.organizer
+    where e.status='open' and e.starts_at > now()-interval '6 hours'), '[]'::jsonb));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.slp_event_mine()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare uid uuid := auth.uid();
+begin
+  if not exists(select 1 from public.profiles where id=uid) then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
+  return jsonb_build_object('events', coalesce((
+    select jsonb_agg(jsonb_build_object('id',e.id,'name',e.name,'place',e.place,'at',e.starts_at,'price',e.price,'cap',e.capacity,'sold',e.sold,'status',e.status,
+      'used',(select count(*) from public.tickets t where t.event_id=e.id and t.status='used'),
+      'revenue',(select coalesce(sum(t.price),0) from public.tickets t where t.event_id=e.id and t.status in ('valid','used'))) order by e.starts_at desc)
+    from (select * from public.events where organizer=uid order by starts_at desc limit 30) e), '[]'::jsonb));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.slp_ticket_buy(p_event uuid, p_qty integer, p_pin text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare uid uuid := auth.uid(); me public.profiles; org public.profiles; e public.events; total bigint; fee bigint; err text; i int;
+begin
+  if uid is null then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
+  if p_qty is null or p_qty not between 1 and 5 then return jsonb_build_object('error','You can buy 1 to 5 tickets at a time.'); end if;
+  select * into e from public.events where id=p_event for update;
+  if not found or e.status<>'open' or e.starts_at < now()-interval '6 hours' then return jsonb_build_object('error','This event is not on sale.'); end if;
+  if e.organizer=uid then return jsonb_build_object('error','You cannot buy tickets to your own event.'); end if;
+  if e.capacity-e.sold <= 0 then return jsonb_build_object('error','Sold out.'); end if;
+  if e.capacity-e.sold < p_qty then return jsonb_build_object('error','Only '||(e.capacity-e.sold)||' ticket(s) left.'); end if;
+  total := e.price*p_qty; fee := round(total*0.01);
+  perform 1 from public.profiles where id in (uid,e.organizer) order by id for update;
+  select * into me from public.profiles where id=uid;
+  select * into org from public.profiles where id=e.organizer;
+  if not found or me.id is null then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
+  if me.frozen then return jsonb_build_object('error','Your account is frozen.'); end if;
+  if org.frozen then return jsonb_build_object('error','This event cannot take payments right now.'); end if;
+  if total > private.tx_limit(uid) then return jsonb_build_object('error', case when private.kyc_ok(uid) then 'That is above the NLe 50,000 limit.' else 'Tier 1 limit is NLe 5,000. Verify your identity in Settings.' end); end if;
+  if total+fee > me.balance then return jsonb_build_object('error','Not enough balance. You need '||private.le(total+fee)||'.'); end if;
   err := private.check_pin(uid,p_pin);
   if err is not null then return jsonb_build_object('error',err); end if;
-  update public.profiles set balance = balance - total where id=uid;
-  update public.profiles set balance = balance + total where id=ev.owner;
-  update public.events set sold = sold + p_qty where id=ev.id;
-  select array_agg(upper(encode(extensions.gen_random_bytes(8),'hex'))) into codes from generate_series(1,p_qty);
-  insert into public.tickets(event_id,user_id,code) select ev.id, uid, c from unnest(codes) c;
-  perform private.rec(uid,'bill','Ticket: '||ev.title||case when p_qty>1 then ' x'||p_qty else '' end,total);
-  perform private.rec(ev.owner,'in','Tickets sold: '||ev.title||' x'||p_qty,total);
-  perform private.note(uid,'You bought '||p_qty||' ticket(s) for '||ev.title||': '||private.le(total)||'. Find them in Tickets.');
-  perform private.note(ev.owner,me.name||' bought '||p_qty||' ticket(s) for '||ev.title||'.');
-  return jsonb_build_object('ok',true,'count',p_qty);
-end $$;
+  update public.profiles set balance=balance-(total+fee) where id=uid;
+  update public.profiles set balance=balance+total where id=e.organizer;
+  update public.events set sold=sold+p_qty where id=e.id;
+  for i in 1..p_qty loop
+    insert into public.tickets(event_id,user_id,code,price,fee) values (e.id,uid,private.code(12),e.price,round(e.price*0.01));
+  end loop;
+  perform private.rec(uid,'bill','Ticket: '||e.name||case when p_qty>1 then ' x'||p_qty else '' end,total,fee);
+  perform private.rec(e.organizer,'in','Tickets sold: '||e.name||case when p_qty>1 then ' x'||p_qty else '' end,total);
+  perform private.note(uid,'Your ticket for '||e.name||' is ready. Open Tickets, then My tickets.');
+  perform private.note(e.organizer,me.name||' bought '||p_qty||' ticket(s) for '||e.name||': '||private.le(total)||'.');
+  return jsonb_build_object('ok',true,'qty',p_qty,'total',total,'fee',fee);
+end $function$
+;
 
-create or replace function public.slp_ticket_admin_list() returns jsonb language plpgsql security definer set search_path='' as $$
-declare uid uuid := auth.uid(); me public.profiles;
+CREATE OR REPLACE FUNCTION public.slp_ticket_mine()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare uid uuid := auth.uid();
 begin
-  select * into me from public.profiles where id=uid;
-  if not found then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
-  if not me.is_admin then return jsonb_build_object('error','Admins only.'); end if;
-  return jsonb_build_object('events', coalesce((select jsonb_agg(private.event_json(e) ||
-      jsonb_build_object('revenue', e.sold::bigint*e.price,
-        'used', (select count(*) from public.tickets t where t.event_id=e.id and t.status='used')) order by e.starts_at desc)
-    from (select * from public.events where owner=uid order by created_at desc limit 30) e), '[]'::jsonb));
-end $$;
+  if not exists(select 1 from public.profiles where id=uid) then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
+  return jsonb_build_object('tickets', coalesce((
+    select jsonb_agg(jsonb_build_object('id',t.id,'code',t.code,'status',t.status,'event',e.name,'place',e.place,'at',e.starts_at,'price',t.price,'cancelled',e.status='cancelled') order by t.created_at desc)
+    from (select * from public.tickets where user_id=uid order by created_at desc limit 50) t join public.events e on e.id=t.event_id), '[]'::jsonb));
+end $function$
+;
 
-create or replace function public.slp_ticket_admin_save(p_title text, p_venue text, p_starts timestamptz, p_price bigint, p_capacity integer) returns jsonb language plpgsql security definer set search_path='' as $$
-declare uid uuid := auth.uid(); me public.profiles; ev public.events;
+CREATE OR REPLACE FUNCTION public.slp_ticket_scan(p_code text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare uid uuid := auth.uid(); t public.tickets; e public.events; buyer text;
 begin
-  select * into me from public.profiles where id=uid;
-  if not found then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
-  if not me.is_admin then return jsonb_build_object('error','Admins only.'); end if;
-  if char_length(trim(coalesce(p_title,''))) not between 3 and 60 then return jsonb_build_object('error','Give the event a name (3 to 60 letters).'); end if;
-  if char_length(trim(coalesce(p_venue,''))) not between 2 and 60 then return jsonb_build_object('error','Say where it is (2 to 60 letters).'); end if;
-  if p_starts is null or p_starts <= now() then return jsonb_build_object('error','Choose a start time in the future.'); end if;
-  if p_price is null or p_price not between 100 and 5000000 then return jsonb_build_object('error','The price must be NLe 1 to NLe 50,000.'); end if;
-  if p_capacity is null or p_capacity not between 1 and 5000 then return jsonb_build_object('error','Seats must be 1 to 5,000.'); end if;
-  if (select count(*) from public.events where owner=uid and active and starts_at > now()) >= 20 then
-    return jsonb_build_object('error','You already have 20 events on sale. Close one first.'); end if;
-  insert into public.events(owner,title,venue,starts_at,price,capacity) values (uid,trim(p_title),trim(p_venue),p_starts,p_price,p_capacity) returning * into ev;
-  return jsonb_build_object('event', private.event_json(ev));
-end $$;
-
-create or replace function public.slp_ticket_admin_toggle(p_id uuid, p_active boolean) returns jsonb language plpgsql security definer set search_path='' as $$
-declare uid uuid := auth.uid(); me public.profiles;
-begin
-  select * into me from public.profiles where id=uid;
-  if not found then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
-  if not me.is_admin then return jsonb_build_object('error','Admins only.'); end if;
-  update public.events set active=coalesce(p_active,false) where id=p_id and owner=uid;
-  if not found then return jsonb_build_object('error','Event not found.'); end if;
-  return jsonb_build_object('ok',true);
-end $$;
-
--- at the gate: scan or type the code. The first check marks the ticket used, the next one is refused.
-create or replace function public.slp_ticket_check(p_code text) returns jsonb language plpgsql security definer set search_path='' as $$
-declare uid uuid := auth.uid(); me public.profiles; c text := upper(regexp_replace(coalesce(p_code,''),'[^A-Za-z0-9]','','g')); t public.tickets; ev public.events; holder text; usedat timestamptz;
-begin
-  select * into me from public.profiles where id=uid;
-  if not found then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
-  if not me.is_admin then return jsonb_build_object('error','Only organisers can check tickets.'); end if;
-  if c !~ '^[0-9A-F]{16}$' then return jsonb_build_object('error','That is not a ticket code.'); end if;
-  select * into t from public.tickets where code=c;
-  if not found then return jsonb_build_object('error','No ticket with that code.'); end if;
-  select * into ev from public.events where id=t.event_id;
-  if ev.owner<>uid then return jsonb_build_object('error','This ticket is for another organiser''s event.'); end if;
-  select split_part(name,' ',1) into holder from public.profiles where id=t.user_id;
-  update public.tickets set status='used', used_at=now() where id=t.id and status='valid' returning used_at into usedat;
-  if not found then
-    select used_at into usedat from public.tickets where id=t.id;
-    return jsonb_build_object('error','ALREADY USED','used',usedat,'title',ev.title,'holder',holder); end if;
-  return jsonb_build_object('ok',true,'title',ev.title,'venue',ev.venue,'holder',holder);
-end $$;
-
-revoke execute on function public.slp_ticket_list(), public.slp_ticket_buy(uuid,integer,text), public.slp_ticket_admin_list(),
-  public.slp_ticket_admin_save(text,text,timestamptz,bigint,integer), public.slp_ticket_admin_toggle(uuid,boolean), public.slp_ticket_check(text) from public, anon;
-grant execute on function public.slp_ticket_list(), public.slp_ticket_buy(uuid,integer,text), public.slp_ticket_admin_list(),
-  public.slp_ticket_admin_save(text,text,timestamptz,bigint,integer), public.slp_ticket_admin_toggle(uuid,boolean), public.slp_ticket_check(text) to authenticated, service_role;
+  if not exists(select 1 from public.profiles where id=uid) then return jsonb_build_object('error','Please sign in again.','signout',true); end if;
+  select * into t from public.tickets where code=upper(trim(coalesce(p_code,''))) for update;
+  if not found then return jsonb_build_object('result','fake'); end if;
+  select * into e from public.events where id=t.event_id;
+  if e.organizer<>uid then return jsonb_build_object('result','other'); end if;
+  if e.status='cancelled' or t.status='refunded' then return jsonb_build_object('result','cancelled','event',e.name); end if;
+  if t.status='used' then return jsonb_build_object('result','used','event',e.name,'at',t.used_at); end if;
+  update public.tickets set status='used', used_at=now() where id=t.id;
+  select split_part(name,' ',1) into buyer from public.profiles where id=t.user_id;
+  return jsonb_build_object('result','ok','event',e.name,'buyer',buyer);
+end $function$
+;

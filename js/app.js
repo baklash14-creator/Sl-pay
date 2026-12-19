@@ -826,7 +826,7 @@ function readCode(raw){
  const v=String(raw||"").trim();
  const m=QR_FORMAT.exec(v);
  if(m)return{type:"person",phone:m[1],amt:m[2]?+m[2]:0};
- const tk=/^SLPAY-TKT:([0-9A-F]{16})$/i.exec(v);
+ const tk=/^SLPAY-TKT:([A-Z2-9]{12})$/i.exec(v);
  if(tk)return{type:"ticket",code:tk[1].toUpperCase()};
  if(/^[a-z][a-z0-9+.-]*:\/\//i.test(v)){
   let u;try{u=new URL(v)}catch(e){return{type:"bad"}}
