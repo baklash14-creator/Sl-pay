@@ -311,7 +311,7 @@ async function adminPage(args){
  };
  loanRpc("slp_giveaway").then(x=>{const el=$("#ngift");if(el)el.textContent=x.error?"Tap to open":x.paid?"Paid to "+x.users+" users":"Not paid yet"});
  /* how many are waiting, filled in once the page is up */
- tkRpc("slp_ticket_admin_list").then(x=>{const el=$("#ntkt");if(el)el.textContent=x.events?x.events.filter(v=>v.active).length+" on sale":"Tap to open"});
+ tkRpc("slp_event_mine").then(x=>{const el=$("#ntkt");if(el)el.textContent=x.events?x.events.filter(v=>v.status==="open").length+" on sale":"Tap to open"});
  [["slp_loan_admin_list","nloan"],["slp_kyc_admin_list","nkyc"]].forEach(async([fn,id])=>{
   const x=await loanRpc(fn),el=$("#"+id);if(!el)return;
   const n=x.pending?.length;el.textContent=n===undefined?"Tap to open":n?n+" waiting":"Nothing waiting";el.classList.toggle("hot",n>0);

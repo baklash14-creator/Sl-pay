@@ -30,7 +30,7 @@ CREATE OR REPLACE FUNCTION public.slp_event_cancel(p_id uuid)
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare uid uuid := auth.uid(); ev public.events; org public.profiles; need bigint; n int;
+declare uid uuid := auth.uid(); ev public.events; org public.profiles; need bigint; n int; tmp int;
 begin
   select * into ev from public.events where id=p_id and organizer=uid for update;
   if not found then return jsonb_build_object('error','Event not found.'); end if;
@@ -41,11 +41,11 @@ begin
   if org.balance < need then return jsonb_build_object('error','To refund the buyers you need '||private.le(need)||' in your wallet. Add money first.'); end if;
   update public.profiles set balance=balance-need where id=uid and need>0;
   with r as (update public.tickets set status='refunded' where event_id=ev.id and status='valid' returning user_id, price, fee),
-    s as (select user_id, sum(price+fee) amt from r group by user_id),
+    s as (select user_id, sum(price+fee)::bigint amt from r group by user_id),
     u as (update public.profiles pr set balance=pr.balance+s.amt from s where pr.id=s.user_id returning pr.id as id, s.amt as amt),
     tx as (insert into public.transactions(user_id,kind,title,amount) select id,'in','Ticket refund: '||ev.name,amt from u),
     nt as (insert into public.notifications(user_id,msg) select id,'The event '||ev.name||' was cancelled. You got '||private.le(amt)||' back.' from u)
-  select 1;
+  select 1 into tmp;
   if need > 0 then perform private.rec(uid,'bill','Refunded tickets: '||ev.name,need); end if;
   update public.events set status='cancelled' where id=ev.id;
   return jsonb_build_object('ok',true,'refunded',n);
