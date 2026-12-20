@@ -230,7 +230,7 @@ function enter(m){
  back();render();countTo(0);
  const n=me.notes.find(n=>!n.read);if(n)setTimeout(()=>toast(n.msg),700);
  checkDeposits();pushSync();
- openPendingPay();
+ openPendingPay();openPendingEx();
 }
 function logout(){pushDrop();const t=session?.access_token;if(t)post("/auth/v1/logout?scope=local",{},t);setSession(null);me=null;closeSheet();back();login()}
 const forms={
@@ -495,7 +495,9 @@ function servicesView(){
  <div class="two">${big(["cash","Cash with an agent",'data-agentcash'])}${big(["wallet","Loans",'data-loans'])}${big(["swap","Currency converter",'data-fx'])}</div>
  <div class="two">${big(["send","Pay merchant",'data-go="shop"'])}${big(["cash","Withdraw",'data-go="cash"'])}${big(["add","Add money",'data-go="add"'])}</div>
  <h3>Bill payments</h3>
- <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-schoolpay'],["ticket","Tickets",'data-tickets']].map(x=>tile(x)).join("")}</div>`;
+ <div class="four">${[["air","Top up",'data-go="air"'],["data","Data",'data-go="data"'],["bill","EDSA",'data-bill="EDSA"'],["gov","GovPay",'data-bill="GovPay"'],["water","Water",'data-bill="Water"'],["tv","DSTV",'data-bill="DSTV"'],["school","School fees",'data-schoolpay'],["ticket","Tickets",'data-tickets']].map(x=>tile(x)).join("")}</div>
+ <h3>More</h3>
+ <div class="four">${[["send","Pay links",'data-plinks'],["group","Fundraising",'data-funds'],["save","Rewards",'data-rewards']].map(x=>tile(x)).join("")}</div>`;
 }
 function analyticsView(){
  const by={};me.tx.forEach(t=>{if(!isIn(t))by[t.kind]=(by[t.kind]||0)+t.amt+t.fee});
@@ -826,10 +828,14 @@ function readCode(raw){
  const v=String(raw||"").trim();
  const m=QR_FORMAT.exec(v);
  if(m)return{type:"person",phone:m[1],amt:m[2]?+m[2]:0};
+ const ex=/^SLPAY-(PL|FUND):([A-Z0-9]{8})$/i.exec(v);
+ if(ex)return{type:ex[1].toUpperCase()==="PL"?"plink":"fund2",code:ex[2].toUpperCase()};
  const tk=/^SLPAY-TKT:([A-Z2-9]{12})$/i.exec(v);
  if(tk)return{type:"ticket",code:tk[1].toUpperCase()};
  if(/^[a-z][a-z0-9+.-]*:\/\//i.test(v)){
   let u;try{u=new URL(v)}catch(e){return{type:"bad"}}
+  const x2=/^#(pl|fund)=([A-Za-z0-9]{8})$/.exec(u.hash);
+  if(u.protocol==="https:"&&TRUSTED_HOSTS.includes(u.hostname)&&!u.username&&!u.password&&!u.port&&!u.search&&(u.pathname==="/"||u.pathname==="/Sl-pay/")&&x2)return{type:x2[1]==="pl"?"plink":"fund2",code:x2[2].toUpperCase()};
   const f=/^#pay=([A-Za-z0-9]{8})$/.exec(u.hash),trusted=TRUSTED_HOSTS.includes(u.hostname);
   if(u.protocol==="https:"&&trusted&&!u.username&&!u.password&&!u.port&&!u.search&&(u.pathname==="/"||u.pathname==="/Sl-pay/")&&f)return{type:"fee",code:f[1].toUpperCase()};
   return{type:"link",host:u.hostname,lookalike:!trusted&&/sl-?pay/i.test(u.hostname)};
@@ -959,6 +965,8 @@ function scanned(v){
   stopScan();pay("send",c.phone,undefined,c.amt,true);return{ok:true};
  }
  if(c.type==="fee"){stopScan();schoolPayPage(c.code);return{ok:true}}
+ if(c.type==="plink"){stopScan();linkPayPage(c.code);return{ok:true}}
+ if(c.type==="fund2"){stopScan();fundPage(c.code);return{ok:true}}
  if(c.type==="ticket"){stopScan();ticketCheckPage(c.code);return{ok:true}}
  if(c.type==="link")return{ok:false,warn:true,msg:c.lookalike
   ?`Warning: this code pretends to be SL Pay (${c.host}) but it is NOT. Do not open it or type any details.`
@@ -1456,6 +1464,9 @@ $("#app").addEventListener("click",e=>{
  if(d.go)d.go==="add"?depositPage():d.go==="cash"?withdrawPage():pay(d.go);
  if(d.bill)pay("bill","",d.bill);
  if("tickets"in d)ticketsPage();
+ if("plinks"in d)linksPage();
+ if("funds"in d)fundsPage();
+ if("rewards"in d)rewardsPage();
  if(d.tab){tab=+d.tab;render();refresh()}
  if("qr"in d)qrPage();
  if("scan"in d)scanPage();
