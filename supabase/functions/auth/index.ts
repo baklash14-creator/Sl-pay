@@ -122,6 +122,50 @@ async function sendCode(uid: string, to: string, purpose: string) {
   return null;
 }
 
+// ---------- WhatsApp (Meta WhatsApp Cloud API) ----------
+// Secrets to set: WHATSAPP_TOKEN (permanent access token), WHATSAPP_PHONE_ID (the sending number's ID).
+// Optional: WHATSAPP_TEMPLATE (default slpay_code) and WHATSAPP_LANG (default en).
+// The template must be an approved AUTHENTICATION template with a "copy code" button.
+// WhatsApp only lets a business start a chat with an approved template, so plain text would be refused.
+const WA_TOKEN = () => Deno.env.get("WHATSAPP_TOKEN") ?? "";
+const WA_ID = () => Deno.env.get("WHATSAPP_PHONE_ID") ?? "";
+const WA_NOT_SET = "WhatsApp codes are not set up yet. Use email instead.";
+const waReady = () => !!WA_TOKEN() && !!WA_ID();
+// 076123456 becomes 23276123456
+const waNumber = (phone: string) => (/^0\d{8}$/.test(phone) ? "232" + phone.slice(1) : null);
+async function sendWhatsAppCode(uid: string, phone: string, purpose: string) {
+  if (!waReady()) return WA_NOT_SET;
+  if (purpose !== "password" && purpose !== "pin") return "Unknown request.";
+  const to = waNumber(phone);
+  if (!to) return "That phone number cannot get WhatsApp codes.";
+  const code = await rpc("slp_make_code", { uid, p_purpose: purpose });
+  if (!code) return "Please wait a minute before asking for another code.";
+  await rpc("slp_code_channel", { uid, p_purpose: purpose, p_channel: "whatsapp" });
+  const text = String(code);
+  const r = await fetch(`https://graph.facebook.com/v21.0/${WA_ID()}/messages`, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + WA_TOKEN(), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to,
+      type: "template",
+      template: {
+        name: Deno.env.get("WHATSAPP_TEMPLATE") || "slpay_code",
+        language: { code: Deno.env.get("WHATSAPP_LANG") || "en" },
+        components: [
+          { type: "body", parameters: [{ type: "text", text }] },
+          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text }] },
+        ],
+      },
+    }),
+  });
+  if (!r.ok) {
+    console.error("whatsapp send", r.status, await r.text());
+    return "The WhatsApp message could not be sent. Try email instead.";
+  }
+  return null;
+}
+
 // ---------- mobile money deposits (Monime) ----------
 // Test tokens (mon_test_) always work. A live token only works once MONIME_ALLOW_LIVE=yes is set as a secret,
 // so real money cannot start moving by accident.
@@ -341,13 +385,18 @@ Deno.serve(async (req) => {
 
     // Same answer whether or not the account exists.
     if (b.action === "forgot_send") {
-      if (!KEY()) return no(NOT_SET);
+      const wa = b.via === "whatsapp";
+      if (wa ? !waReady() : !KEY()) return no(wa ? WA_NOT_SET : NOT_SET);
       const who = await find(s("ident"));
-      if (who?.email) {
+      if (who && wa) {
+        const { data: p } = await admin.from("profiles").select("phone").eq("id", who.id).single();
+        const err = p?.phone ? await sendWhatsAppCode(who.id, p.phone, "password") : "no phone";
+        if (err) console.error("forgot_send whatsapp", err);
+      } else if (who?.email) {
         const err = await sendCode(who.id, who.email, "password");
         if (err) console.error("forgot_send", err);
       }
-      return reply({ ok: true });
+      return reply({ ok: true, via: wa ? "whatsapp" : "email" });
     }
     if (b.action === "forgot_reset") {
       if (password.length < 6 || password.length > 72) return no("Password: 6 to 72 characters.");
@@ -371,6 +420,11 @@ Deno.serve(async (req) => {
     if (b.action === "send_code") {
       const purpose = s("purpose");
       if (purpose !== "pin" && purpose !== "verify") return no("Unknown request.");
+      if (b.via === "whatsapp") {
+        if (purpose !== "pin") return no("Unknown request.");
+        const err = await sendWhatsAppCode(uid, me.phone, purpose);
+        return err ? no(err) : reply({ ok: true, via: "whatsapp" });
+      }
       if (!me.email) return no("Add an email to your account first.");
       const err = await sendCode(uid, me.email, purpose);
       return err ? no(err) : reply({ ok: true });

@@ -80,7 +80,7 @@ const isIn=t=>t.kind==="in"||t.kind==="add";
 const WITHDRAW_FEE=.02,NETWORKS=[["Orange","m17"],["Africell","m18"]];
 const kv=(a,b)=>`<div class="kv"><span>${a}</span><span>${esc(b)}</span></div>`;
 const field=(id,label,attr="")=>`<div><label for="${id}">${label}</label><input id="${id}" autocomplete="off" ${attr}></div>`;
-const codeField=field("code","6-digit code from your email",`inputmode="numeric" maxlength="6" class="big" autocomplete="one-time-code"`);
+const codeField=field("code","6-digit code",`inputmode="numeric" maxlength="6" class="big" autocomplete="one-time-code"`);
 const ERR=`<div class="err" aria-live="polite"></div>`;
 const shake=el=>{el.classList.remove("shake");void el.offsetWidth;el.classList.add("shake");navigator.vibrate?.(100)};
 const fail=msg=>{const e=$("#auth:not(.gone) .err")||$("#page .err");if(!e)return toast(msg);e.textContent=msg;shake(e)};
@@ -216,12 +216,13 @@ function welcomeBack(m){
 function forgot(){
  shell("login",`<h2 class="center">Reset password</h2><form class="col stagger" data-f="forgot" novalidate>
  ${field("who","Phone number, email or alias",`value="${esc(db.last)}"`)}
- <small>We will email a code to the address on your account.</small>${ERR}<button class="btn">Email me a code</button></form>`);
+ <small>We can email a code to the address on your account, or send it on WhatsApp to your phone number.</small>${ERR}<button class="btn" name="via" value="email">Email me a code</button><button class="btn alt" name="via" value="whatsapp">Send code on WhatsApp</button></form>`);
 }
 let resetFor="";
-function forgotCode(){
- shell("forgot",`<h2 class="center">Check your email</h2><form class="col stagger" data-f="reset" novalidate>
- <small>If that account exists, a code is on its way. Look in spam too.</small>
+function forgotCode(via="email"){
+ const wa=via==="whatsapp";
+ shell("forgot",`<h2 class="center">Check your ${wa?"WhatsApp":"email"}</h2><form class="col stagger" data-f="reset" novalidate>
+ <small>${wa?"If that account exists, a code is on its way to its WhatsApp number. It can take a minute.":"If that account exists, a code is on its way. Look in spam too."}</small>
  ${codeField}${field("pw","New password",`type="password"`)}${ERR}<button class="btn">Change password</button></form>`);
 }
 function enter(m){
@@ -257,11 +258,14 @@ const forms={
   setSession(r.session);const s=await rpc("state");
   if(!s.me)return stop(s.error);
   btn.classList.remove("loading");welcomeBack(s.me)},
- forgot(form){return working(form,async()=>{
+ forgot(form,btn){return working(form,async()=>{
+  const via=btn&&btn.value==="whatsapp"?"whatsapp":"email";
   const v=$("#who").value.trim().toLowerCase();if(!v)return fail("Enter your phone number, email or alias.");
   resetFor=/^[\d\s+]+$/.test(v)?local(v):v;
-  const r=await server({action:"forgot_send",ident:resetFor});
-  if(r.error)return fail(r.error);forgotCode()})},
+  const r=await server({action:"forgot_send",ident:resetFor,via});
+  if(r.error)return fail(r.error);
+  if(via==="whatsapp"&&r.via!=="whatsapp")return fail("WhatsApp codes are not ready yet. Use email instead.");
+  forgotCode(via)})},
  reset(form){return working(form,async()=>{
   const code=$("#code").value.trim(),password=$("#pw").value;
   if(!/^\d{6}$/.test(code))return fail("Enter the 6-digit code.");
@@ -269,7 +273,7 @@ const forms={
   const r=await server({action:"forgot_reset",ident:resetFor,code,password});
   if(r.error)return fail(r.error);login();toast("Password changed. Sign in now.")})}
 };
-$("#auth").addEventListener("submit",e=>{e.preventDefault();forms[e.target.dataset.f](e.target)});
+$("#auth").addEventListener("submit",e=>{e.preventDefault();forms[e.target.dataset.f](e.target,e.submitter)});
 $("#auth").addEventListener("click",e=>{
  const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a;
  if(a==="way")return setWay(b.dataset.w);
@@ -607,13 +611,15 @@ function tierPage(){
   pinDo("Save "+email,"add_email",{email},()=>{tierPage();toast("Email saved")})};
 }
 function forgotPin(){
- if(!me.email)return toast("Your account has no email, so a code cannot be sent.");
- const [name,host]=me.email.split("@"),hidden=name[0]+"•••@"+host;
- const p=page("Reset PIN",`<small>We will email a 6-digit code to <b>${esc(hidden)}</b>.</small><button type="button" class="btn" id="sendcode">Email me a code</button>
+ const mail=me.email?(()=>{const [name,host]=me.email.split("@");return name[0]+"•••@"+host})():"",ph=me.phone||"",shown=ph.slice(0,3)+"•••"+ph.slice(-3);
+ const p=page("Reset PIN",`<small>Choose where to send a 6-digit code.</small>${me.email?`<button type="button" class="btn" id="sendcode">Email me a code (${esc(mail)})</button>`:""}<button type="button" class="btn ${me.email?"alt":""}" id="sendwa">Send code on WhatsApp (${esc(shown)})</button>
  <form class="col" novalidate hidden>${codeField}${field("pin","New 4-digit PIN",`type="password" inputmode="numeric" maxlength="4"`)}${field("pin2","Type the new PIN again",`type="password" inputmode="numeric" maxlength="4"`)}<button class="btn">Set new PIN</button></form>${ERR}`);
- const send=$("#sendcode");
- send.onclick=async()=>{send.disabled=true;const r=await server({action:"send_code",purpose:"pin"},true);send.disabled=false;
-  if(r.signout)return expire();if(r.error)return fail(r.error);send.hidden=true;p.querySelector("form").hidden=false;toast("Code sent. Check your email.")};
+ const ask=async(btn,via)=>{const all=p.querySelectorAll("#sendcode,#sendwa");all.forEach(x=>x.disabled=true);
+  const r=await server({action:"send_code",purpose:"pin",via},true);all.forEach(x=>x.disabled=false);
+  if(r.signout)return expire();if(r.error)return fail(r.error);
+  if(via==="whatsapp"&&r.via!=="whatsapp")return fail("WhatsApp codes are not ready yet. Use email instead.");all.forEach(x=>x.hidden=true);p.querySelector("form").hidden=false;toast(via==="whatsapp"?"Code sent. Check your WhatsApp.":"Code sent. Check your email.")};
+ const em=$("#sendcode");if(em)em.onclick=()=>ask(em,"email");
+ const wa=$("#sendwa");wa.onclick=()=>ask(wa,"whatsapp");
  p.onsubmit=e=>{e.preventDefault();working(e.target,async()=>{const code=$("#code").value.trim(),pin=$("#pin").value;
   if(!/^\d{6}$/.test(code))return fail("Enter the 6-digit code.");
   if(!/^\d{4}$/.test(pin))return fail("The PIN must be 4 digits.");
