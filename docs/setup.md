@@ -39,6 +39,7 @@ Two functions live in `supabase/functions/`. Install the [Supabase CLI](https://
     supabase login
     supabase functions deploy auth       --project-ref <your-project-ref> --no-verify-jwt
     supabase functions deploy school-api --project-ref <your-project-ref> --no-verify-jwt
+    supabase functions deploy whatsapp-webhook --project-ref <your-project-ref> --no-verify-jwt   # only if you use WhatsApp codes
 
 Both are deployed with JWT verification **off** on purpose: `auth` checks the user's token itself, and `school-api` checks the school's API key. You can also paste the files into the dashboard (Edge Functions).
 
