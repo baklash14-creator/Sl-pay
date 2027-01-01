@@ -205,6 +205,16 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        /* lets the website tell whether this installed app is out of date */
+        @JavascriptInterface
+        public int appVersion() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (PackageManager.NameNotFoundException e) {
+                return 0;
+            }
+        }
+
         @JavascriptInterface
         public void shareText(String text) {
             runOnUiThread(() -> open(Intent.createChooser(

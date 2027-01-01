@@ -482,6 +482,7 @@ function homeView(){
  <div class="pager" id="pager" aria-hidden="true"><i class="on"></i><i></i></div>
  <div class="quickrow">${[["send","Send",'data-go="send"'],["in","Request",'data-request'],["qr","Pay",'data-scan'],["more","More",'data-tab="1"']].map(x=>tile(x,"pillbtn")).join("")}</div>
  ${me.frozen?`<div class="err">Your account is frozen. Payments are paused.</div>`:""}
+ ${apkOld()?`<button type="button" class="btn" data-update style="flex:none">Update app</button>`:""}
  ${Date.now()<Date.UTC(2027,0,16)?`<button type="button" data-poster aria-label="Open the New Year 2027 poster" style="display:block;flex:none;width:100%;padding:0;border:0;border-radius:18px;overflow:hidden;background:#050f3a;cursor:pointer"><img src="img/newyear-2027.jpg" width="1080" height="1080" alt="Happy New Year 2027 from all of us at SL Pay" style="display:block;width:100%;height:auto"></button>`:""}
  ${me.requests.map(r=>`<div class="card req"><div><b>${esc(r.name)}</b> asks for <b>${le(r.amt)}</b>${r.note?`<br><small>${esc(r.note)}</small>`:""}</div><div class="pills"><button class="pill on" data-pay-req="${r.id}">Pay</button><button class="pill" data-no-req="${r.id}">Decline</button></div></div>`).join("")}
  <div class="sec"><h3>See what you can do</h3></div>
@@ -522,8 +523,20 @@ function settingsView(){
  return `${header()}<h2>Settings</h2>
  <div class="card" style="flex-direction:row;align-items:center"><label for="photo" class="photo">${avatar()}<small>Change</small></label><input type="file" id="photo" accept="image/*" hidden><span style="min-width:0"><b>${esc(me.name)}</b><br><small>+232 ${me.phone.slice(1)}${me.alias?" · @"+esc(me.alias):""}</small></span></div>
  <small class="grp">Account</small><div class="list">${setRow("user","Account tier","data-tier",`<span class="ok">Tier ${tier()}</span>`)}${setRow("shield","Verify identity (KYC)","data-kyc",`<span class="${me.kyc==="approved"?"ok":""}">${KYC_LABEL[me.kyc||"none"]}</span>`)}${setRow("user","Invite friends","data-invitefriends")}${setRow("lock","Update PIN code",'data-change="pin"')}${PK_OK?setRow("lock","Fingerprint or Face ID","data-bio",`<span class="${bioId()?"ok":""}">${bioId()?"On":"Off"}</span>`):""}${setRow("lock","Forgot PIN","data-forgotpin")}${setRow("lock","Change password",'data-change="pass"')}${setRow("moon","Dark mode",`data-dark role="switch" aria-checked="${dark}"`,`<span class="switch ${dark?"on":""}"></span>`)}</div>
- <small class="grp">General</small><div class="list">${setRow("bell","Phone notifications","data-push")}${setRow("user","Agent","data-agentpage")}${setRow("school","School payments","data-school")}${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
+ <small class="grp">General</small><div class="list">${setRow("bell","Phone notifications","data-push")}${setRow("user","Agent","data-agentpage")}${setRow("school","School payments","data-school")}${me.admin?setRow("shield","Admin dashboard","data-admin"):""}${setRow("help","Help assistant","data-help")}${setRow("info","Terms and conditions",'data-legal="terms"')}${setRow("shield","Privacy policy",'data-legal="privacy"')}${setRow("down","Update app","data-update")}${setRow("home","Visit website","data-site")}${setRow("trash","Delete account","data-delete")}</div>
  <div class="list">${setRow("out","Log out","data-logout")}</div>`;
+}
+/* ---------- update app ---------- */
+const APK_VERSION=7; // raise together with versionCode in android/app/build.gradle
+const APK_URL="https://github.com/baklash14-creator/Sl-pay/releases/download/sl-pay-android-beta/SL-Pay.apk";
+const apkOld=()=>!!window.SLPayAndroid&&(!SLPayAndroid.appVersion||SLPayAndroid.appVersion()<APK_VERSION);
+async function updateApp(){
+ if(apkOld()){sheet(`<h2>Update app</h2><p>1. Tap Download update.<br>2. Uninstall the old SL Pay app.<br>3. Open the downloaded file to install, then log in again.</p><a class="btn" href="${APK_URL}" style="display:block;text-align:center;text-decoration:none">Download update</a><button class="btn alt" style="margin-top:10px" id="close">Not now</button>`);$("#close").onclick=closeSheet;return}
+ if(!navigator.onLine)return toast("Connect to the internet to update.");
+ toast("Updating…");
+ try{if(window.caches)await Promise.all((await caches.keys()).map(k=>caches.delete(k)));
+  await (await navigator.serviceWorker?.getRegistration())?.update()}catch(e){}
+ location.reload();
 }
 const VIEWS=[homeView,servicesView,null,analyticsView,settingsView];
 let shownTab=0;
@@ -1479,6 +1492,7 @@ $("#app").addEventListener("click",e=>{
  if("scan"in d)scanPage();
  if("hide"in d){hide=!hide;render(false)}
  if("poster"in d){sheet(`<img src="img/newyear-2027.jpg" width="1080" height="1080" alt="Happy New Year 2027 from all of us at SL Pay. May this New Year bring you good health, greater success, more opportunities and financial freedom." style="display:block;width:100%;height:auto;border-radius:12px"><button class="btn alt" style="margin-top:10px" id="close">Close</button>`);$("#close").onclick=closeSheet}
+ if("update"in d)updateApp();
  if("details"in d)detailsPage();
  if("savings"in d)savingsPage();
  if("osusu"in d)osusuPage();
