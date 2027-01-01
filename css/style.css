@@ -3145,8 +3145,3 @@ a.btn {
 .tkrow{display:grid;gap:8px}
 .tkrow input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line,#d5ddd8);background:var(--bg,#fff);color:inherit;font:inherit}
 .pill[disabled]{opacity:.4}
-
-img.emb {
-  object-fit: contain;
-  border-radius: 22%;
-}
